@@ -1,0 +1,1063 @@
+[
+  {
+    "request": {
+      "day": "2026-12-20",
+      "windowDay": "2026-12-21",
+      "text": "昨天还差多少蛋白质？",
+      "localTime": "12:20",
+      "draft": [],
+      "newMeal": false,
+      "recent": [
+        {
+          "id": "a",
+          "day": "2026-12-21",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        },
+        {
+          "id": "b",
+          "day": "2026-12-21",
+          "ask": "再加一份🍎",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        }
+      ]
+    },
+    "snapshot": {
+      "saved": [
+        {
+          "id": "old",
+          "day": "2026-12-20",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        },
+        {
+          "id": "a",
+          "day": "2026-12-21",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        }
+      ],
+      "entries": [
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        },
+        {
+          "day": "2026-12-21",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        },
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "trial"
+        },
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "酸奶",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": 90,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        }
+      ],
+      "goals": {
+        "protein": 100
+      },
+      "habits": [
+        "早餐不喝面汤"
+      ],
+      "measures": [
+        {
+          "name": "米糊",
+          "scoops": 3,
+          "grams": 50
+        }
+      ],
+      "products": [
+        {
+          "name": "原味粉",
+          "aliases": [
+            "小白"
+          ],
+          "source": "label"
+        },
+        {
+          "name": "草莓",
+          "source": "estimate"
+        }
+      ],
+      "dishes": [
+        {
+          "name": "蔬菜面",
+          "recipe": "少油",
+          "fixed": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        },
+        {
+          "name": "馒头"
+        }
+      ]
+    },
+    "expected": {
+      "食品勺重换算": [
+        {
+          "name": "米糊",
+          "scoops": 3,
+          "grams": 50
+        }
+      ],
+      "个人菜名词表": [
+        "蔬菜面",
+        "馒头"
+      ],
+      "做法与默认份量": [
+        [
+          "蔬菜面",
+          "少油",
+          null
+        ]
+      ],
+      "固定做法每百克": [
+        [
+          "蔬菜面",
+          {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        ]
+      ],
+      "营养库索引": [
+        [
+          "原味粉",
+          "小白"
+        ]
+      ],
+      "已确认饮食习惯": [
+        "早餐不喝面汤"
+      ],
+      "模式": "只读咨询",
+      "允许改账": false,
+      "允许查询后批量预览": false,
+      "当日汇总": {
+        "日期": "2026-12-20",
+        "已记食物数": 2,
+        "已知合计": {
+          "kcal": 220,
+          "carbs": 4,
+          "protein": 44,
+          "fat": 2,
+          "sodiumMg": 90,
+          "fiberG": 0
+        },
+        "数据不全": [
+          "sodiumMg"
+        ],
+        "已入账明细": [
+          {
+            "行号": 1,
+            "餐次": "加餐",
+            "名称": "原味粉",
+            "数量": 30,
+            "单位": "g",
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          {
+            "行号": 2,
+            "餐次": "加餐",
+            "名称": "酸奶",
+            "数量": 30,
+            "单位": "g",
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": 90,
+            "fiberG": 0
+          }
+        ],
+        "目标": {
+          "sodiumLimitMg": 2000,
+          "fiberMinimumG": 25,
+          "protein": 100
+        }
+      },
+      "对话日期": "2026-12-21",
+      "目标日期": "2026-12-20",
+      "当天对话": "{\"用户\":\"昨天那杯呢？\",\"回复\":\"请核对\",\"当时明细\":\"原味粉/30g\"}\n{\"用户\":\"再加一份🍎\",\"回复\":\"请核对\",\"当时明细\":\"原味粉/30g\"}",
+      "另起一餐": false,
+      "当前时间": "12:20",
+      "草稿": [],
+      "本次": "昨天还差多少蛋白质？"
+    }
+  },
+  {
+    "request": {
+      "day": "2026-12-21",
+      "windowDay": "2026-12-21",
+      "text": "今天没吃早饭，中午吃了米饭，晚餐如图，练后30克蛋白粉",
+      "localTime": "12:20",
+      "draft": [],
+      "newMeal": false,
+      "recent": [
+        {
+          "id": "a",
+          "day": "2026-12-21",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        },
+        {
+          "id": "b",
+          "day": "2026-12-21",
+          "ask": "再加一份🍎",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        }
+      ]
+    },
+    "snapshot": {
+      "saved": [
+        {
+          "id": "old",
+          "day": "2026-12-20",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        },
+        {
+          "id": "a",
+          "day": "2026-12-21",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        }
+      ],
+      "entries": [
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        },
+        {
+          "day": "2026-12-21",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        },
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "trial"
+        },
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "酸奶",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": 90,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        }
+      ],
+      "goals": {
+        "protein": 100
+      },
+      "habits": [
+        "早餐不喝面汤"
+      ],
+      "measures": [
+        {
+          "name": "米糊",
+          "scoops": 3,
+          "grams": 50
+        }
+      ],
+      "products": [
+        {
+          "name": "原味粉",
+          "aliases": [
+            "小白"
+          ],
+          "source": "label"
+        },
+        {
+          "name": "草莓",
+          "source": "estimate"
+        }
+      ],
+      "dishes": [
+        {
+          "name": "蔬菜面",
+          "recipe": "少油",
+          "fixed": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        },
+        {
+          "name": "馒头"
+        }
+      ]
+    },
+    "expected": {
+      "食品勺重换算": [
+        {
+          "name": "米糊",
+          "scoops": 3,
+          "grams": 50
+        }
+      ],
+      "个人菜名词表": [
+        "蔬菜面",
+        "馒头"
+      ],
+      "做法与默认份量": [
+        [
+          "蔬菜面",
+          "少油",
+          null
+        ]
+      ],
+      "固定做法每百克": [
+        [
+          "蔬菜面",
+          {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        ]
+      ],
+      "营养库索引": [
+        [
+          "原味粉",
+          "小白"
+        ]
+      ],
+      "已确认饮食习惯": [
+        "早餐不喝面汤"
+      ],
+      "分餐线索": [
+        {
+          "meal": "breakfast",
+          "skipped": true,
+          "text": "没吃",
+          "photo": false
+        },
+        {
+          "meal": "lunch",
+          "skipped": false,
+          "text": "吃了米饭",
+          "photo": false
+        },
+        {
+          "meal": "dinner",
+          "skipped": false,
+          "text": "如图",
+          "photo": true
+        },
+        {
+          "meal": "snack",
+          "skipped": false,
+          "text": "30克蛋白粉",
+          "photo": false
+        }
+      ],
+      "模式": "按本次意图判断",
+      "允许改账": true,
+      "允许查询后批量预览": false,
+      "当日汇总": {
+        "日期": "2026-12-21",
+        "已记食物数": 1,
+        "已知合计": {
+          "kcal": 110,
+          "carbs": 2,
+          "protein": 22,
+          "fat": 1,
+          "sodiumMg": null,
+          "fiberG": 0
+        },
+        "数据不全": [
+          "sodiumMg"
+        ],
+        "已入账明细": [
+          {
+            "行号": 1,
+            "餐次": "加餐",
+            "名称": "原味粉",
+            "数量": 30,
+            "单位": "g",
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        ],
+        "目标": {
+          "sodiumLimitMg": 2000,
+          "fiberMinimumG": 25,
+          "protein": 100
+        }
+      },
+      "对话日期": "2026-12-21",
+      "目标日期": "2026-12-21",
+      "当天对话": "{\"用户\":\"昨天那杯呢？\",\"回复\":\"请核对\",\"当时明细\":\"原味粉/30g\"}\n{\"用户\":\"再加一份🍎\",\"回复\":\"请核对\",\"当时明细\":\"原味粉/30g\"}",
+      "另起一餐": false,
+      "当前时间": "12:20",
+      "草稿": [],
+      "本次": "今天没吃早饭，中午吃了米饭，晚餐如图，练后30克蛋白粉"
+    }
+  },
+  {
+    "request": {
+      "day": "2026-12-20",
+      "windowDay": "2026-12-21",
+      "text": "米饭改成100克",
+      "localTime": "12:20",
+      "draft": [
+        {
+          "name": "米饭",
+          "amount": 120,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "note": "熟重",
+          "mealHint": "lunch"
+        }
+      ],
+      "newMeal": false,
+      "recent": [
+        {
+          "id": "a",
+          "day": "2026-12-21",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        },
+        {
+          "id": "b",
+          "day": "2026-12-21",
+          "ask": "再加一份🍎",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        }
+      ],
+      "draftMeal": "lunch",
+      "draftDay": "2026-12-20"
+    },
+    "snapshot": {
+      "saved": [
+        {
+          "id": "old",
+          "day": "2026-12-20",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        },
+        {
+          "id": "a",
+          "day": "2026-12-21",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        }
+      ],
+      "entries": [
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        },
+        {
+          "day": "2026-12-21",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        },
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "trial"
+        },
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "酸奶",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": 90,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        }
+      ],
+      "goals": {
+        "protein": 100
+      },
+      "habits": [
+        "早餐不喝面汤"
+      ],
+      "measures": [
+        {
+          "name": "米糊",
+          "scoops": 3,
+          "grams": 50
+        }
+      ],
+      "products": [
+        {
+          "name": "原味粉",
+          "aliases": [
+            "小白"
+          ],
+          "source": "label"
+        },
+        {
+          "name": "草莓",
+          "source": "estimate"
+        }
+      ],
+      "dishes": [
+        {
+          "name": "蔬菜面",
+          "recipe": "少油",
+          "fixed": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        },
+        {
+          "name": "馒头"
+        }
+      ]
+    },
+    "expected": {
+      "食品勺重换算": [
+        {
+          "name": "米糊",
+          "scoops": 3,
+          "grams": 50
+        }
+      ],
+      "个人菜名词表": [
+        "蔬菜面",
+        "馒头"
+      ],
+      "做法与默认份量": [
+        [
+          "蔬菜面",
+          "少油",
+          null
+        ]
+      ],
+      "固定做法每百克": [
+        [
+          "蔬菜面",
+          {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        ]
+      ],
+      "营养库索引": [
+        [
+          "原味粉",
+          "小白"
+        ]
+      ],
+      "已确认饮食习惯": [
+        "早餐不喝面汤"
+      ],
+      "模式": "按本次意图判断",
+      "允许改账": false,
+      "允许查询后批量预览": false,
+      "当日汇总": {
+        "日期": "2026-12-20",
+        "已记食物数": 2,
+        "已知合计": {
+          "kcal": 220,
+          "carbs": 4,
+          "protein": 44,
+          "fat": 2,
+          "sodiumMg": 90,
+          "fiberG": 0
+        },
+        "数据不全": [
+          "sodiumMg"
+        ],
+        "已入账明细": [
+          {
+            "行号": 1,
+            "餐次": "加餐",
+            "名称": "原味粉",
+            "数量": 30,
+            "单位": "g",
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          {
+            "行号": 2,
+            "餐次": "加餐",
+            "名称": "酸奶",
+            "数量": 30,
+            "单位": "g",
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": 90,
+            "fiberG": 0
+          }
+        ],
+        "目标": {
+          "sodiumLimitMg": 2000,
+          "fiberMinimumG": 25,
+          "protein": 100
+        }
+      },
+      "对话日期": "2026-12-21",
+      "目标日期": "2026-12-20",
+      "当天对话": "{\"用户\":\"昨天那杯呢？\",\"回复\":\"请核对\",\"当时明细\":\"原味粉/30g\"}\n{\"用户\":\"再加一份🍎\",\"回复\":\"请核对\",\"当时明细\":\"原味粉/30g\"}",
+      "另起一餐": false,
+      "草稿日期": "2026-12-20",
+      "草稿餐次": "lunch",
+      "当前时间": "12:20",
+      "草稿": [
+        {
+          "name": "米饭",
+          "amount": 120,
+          "unit": "g",
+          "meal": "lunch",
+          "note": "熟重",
+          "kcal": 110,
+          "carbs": 2,
+          "protein": 22,
+          "fat": 1,
+          "sodiumMg": null,
+          "fiberG": 0
+        }
+      ],
+      "本次": "米饭改成100克"
+    }
+  },
+  {
+    "request": {
+      "day": "2026-12-20",
+      "windowDay": "2026-12-21",
+      "text": "改成晚餐",
+      "localTime": "12:20",
+      "draft": [],
+      "newMeal": false,
+      "recent": [
+        {
+          "id": "a",
+          "day": "2026-12-21",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        },
+        {
+          "id": "b",
+          "day": "2026-12-21",
+          "ask": "再加一份🍎",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        }
+      ],
+      "pendingEdit": "米饭改到午餐"
+    },
+    "snapshot": {
+      "saved": [
+        {
+          "id": "old",
+          "day": "2026-12-20",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        },
+        {
+          "id": "a",
+          "day": "2026-12-21",
+          "ask": "昨天那杯呢？",
+          "answer": "请核对",
+          "snapshot": "原味粉/30g"
+        }
+      ],
+      "entries": [
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        },
+        {
+          "day": "2026-12-21",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        },
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "原味粉",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          "status": "trial"
+        },
+        {
+          "day": "2026-12-20",
+          "meal": "snack",
+          "name": "酸奶",
+          "amount": 30,
+          "unit": "g",
+          "nutrition": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": 90,
+            "fiberG": 0
+          },
+          "status": "recorded"
+        }
+      ],
+      "goals": {
+        "protein": 100
+      },
+      "habits": [
+        "早餐不喝面汤"
+      ],
+      "measures": [
+        {
+          "name": "米糊",
+          "scoops": 3,
+          "grams": 50
+        }
+      ],
+      "products": [
+        {
+          "name": "原味粉",
+          "aliases": [
+            "小白"
+          ],
+          "source": "label"
+        },
+        {
+          "name": "草莓",
+          "source": "estimate"
+        }
+      ],
+      "dishes": [
+        {
+          "name": "蔬菜面",
+          "recipe": "少油",
+          "fixed": {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        },
+        {
+          "name": "馒头"
+        }
+      ]
+    },
+    "expected": {
+      "食品勺重换算": [
+        {
+          "name": "米糊",
+          "scoops": 3,
+          "grams": 50
+        }
+      ],
+      "个人菜名词表": [
+        "蔬菜面",
+        "馒头"
+      ],
+      "做法与默认份量": [
+        [
+          "蔬菜面",
+          "少油",
+          null
+        ]
+      ],
+      "固定做法每百克": [
+        [
+          "蔬菜面",
+          {
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          }
+        ]
+      ],
+      "营养库索引": [
+        [
+          "原味粉",
+          "小白"
+        ]
+      ],
+      "已确认饮食习惯": [
+        "早餐不喝面汤"
+      ],
+      "模式": "按本次意图判断",
+      "允许改账": false,
+      "允许查询后批量预览": false,
+      "待确认修改": "米饭改到午餐",
+      "当日汇总": {
+        "日期": "2026-12-20",
+        "已记食物数": 2,
+        "已知合计": {
+          "kcal": 220,
+          "carbs": 4,
+          "protein": 44,
+          "fat": 2,
+          "sodiumMg": 90,
+          "fiberG": 0
+        },
+        "数据不全": [
+          "sodiumMg"
+        ],
+        "已入账明细": [
+          {
+            "行号": 1,
+            "餐次": "加餐",
+            "名称": "原味粉",
+            "数量": 30,
+            "单位": "g",
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": null,
+            "fiberG": 0
+          },
+          {
+            "行号": 2,
+            "餐次": "加餐",
+            "名称": "酸奶",
+            "数量": 30,
+            "单位": "g",
+            "kcal": 110,
+            "carbs": 2,
+            "protein": 22,
+            "fat": 1,
+            "sodiumMg": 90,
+            "fiberG": 0
+          }
+        ],
+        "目标": {
+          "sodiumLimitMg": 2000,
+          "fiberMinimumG": 25,
+          "protein": 100
+        }
+      },
+      "对话日期": "2026-12-21",
+      "目标日期": "2026-12-20",
+      "当天对话": "{\"用户\":\"昨天那杯呢？\",\"回复\":\"请核对\",\"当时明细\":\"原味粉/30g\"}\n{\"用户\":\"再加一份🍎\",\"回复\":\"请核对\",\"当时明细\":\"原味粉/30g\"}",
+      "另起一餐": false,
+      "当前时间": "12:20",
+      "草稿": [],
+      "本次": "改成晚餐"
+    }
+  }
+]

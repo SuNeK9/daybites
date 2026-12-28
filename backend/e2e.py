@@ -1,0 +1,43 @@
+"""Private throwaway API for Playwright, without model access."""
+
+import os
+import tempfile
+from pathlib import Path
+
+import uvicorn
+
+from daybites.web.app import create_app
+from daybites.web.production import profiles
+from daybites.web.storage import Sandbox, setup
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        os.environ["DAYBITES_PY_LIVE"] = "0"
+        os.environ["DAYBITES_PY_OFFICIAL"] = "0"
+        web_port = int(os.getenv("DAYBITES_TEST_WEB_PORT", "13177"))
+        port = int(os.getenv("DAYBITES_API_PORT", "18299"))
+        if port == web_port or {3179, 8199}.intersection({port, web_port}):
+            raise ValueError("isolated test ports required")
+        os.environ["DAYBITES_PUBLIC_ORIGIN"] = f"http://127.0.0.1:{web_port}"
+        store = Sandbox(Path(folder))
+        setup(store)
+        profiles(store)
+        flags = None
+        model = None
+        if os.getenv("DAYBITES_TEST_RUNTIME") == "2":
+            from tests.e2e_provider import Fixture
+
+            model = Fixture
+            flags = {
+                "runtime_assignment": "v2",
+                "v2_enabled_kinds": ["query", "meal", "save", "edit"],
+                "v2_commit_enabled": True,
+                "v2_media_review": True,
+                "v2_policy_version": os.getenv("DAYBITES_TEST_POLICY", "parity"),
+            }
+        uvicorn.run(
+            create_app(store, model, runtime_config=flags),
+            host="127.0.0.1",
+            port=port,
+            access_log=False,
+        )

@@ -1,0 +1,51 @@
+.meal-report { display: grid; min-width: 0; gap: 16px; }
+.meal-grid { min-width: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.meal-grid table { min-width: 0; table-layout: fixed; font-size: 14px; }
+.meal-grid tr :is(th, td) { min-width: 0; padding: 7px 4px; overflow-wrap: anywhere; text-align: right; }
+.meal-grid th:first-child { width: 40%; text-align: left; padding-left: 11px; }
+.meal-grid :is(th, td):last-child { padding-right: 8px; }
+.meal-grid td[data-length=long] { font-size: 12px; letter-spacing: -.35px; }
+.meal-grid thead { background: #f7f6f0; }
+.meal-grid tfoot { font-weight: 700; }
+.meal-grid tfoot :is(th, td) { border: 0; }
+.meal-grid tbody tr { position: relative; }
+.meal-grid tr[data-selected=true] { box-shadow: inset 3px 0 #e7aa00; background: #fffae8; }
+.meal-grid button { display: block; text-align: left; overflow-wrap: anywhere; max-width: 100%; }
+.meal-grid button::after { content: ""; position: absolute; inset: 0; }
+.meal-grid small { font-weight: 400; font-size: 12px; margin-top: 2px; }
+.meal-report h3 { display: flex; align-items: center; gap: 6px; font-size: 16px; overflow-wrap: anywhere; }
+.meal-insight, .meal-evidence { font-size: 14px; }
+.meal-insight { background: #f2f7f1; border-radius: 14px; padding: 13px 15px; }
+.meal-insight h3 { color: #2e624d; }
+.meal-report p { margin-top: 4px; }
+.meal-evidence .icon-button { background: #f6f5f0; }
+.meal-evidence .spread { margin-bottom: 6px; }
+.source-link { color: #37614e; display: inline-flex; align-items: center; gap: 5px; margin-block: 5px; font-size: 13px; }
+.agent-answer { background: var(--paper); border-radius: 14px; padding: 8px 15px 14px; border: 1px solid var(--line); font-size: 14px; }
+.agent-answer > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-answer { scroll-margin-top: 64px; }
+.agent-answer .muted { margin-bottom: 8px; font-size: 13px; }
+.research { font-size: 13px; margin-top: 8px; overflow-wrap: anywhere; }
+.research-source { border-top: 1px dashed #d3d1c6; padding-top: 8px; margin-top: 8px; }
+.research-source span { display: inline-block; font-size: 12px; border-radius: 5px; padding: 1px 5px; background: #ffefad; margin-right: 6px; }
+.research-source a { color: #285540; text-underline-offset: 3px; }
+.research-source svg { vertical-align: middle; margin-left: 4px; }
+.research-source p { color: #5b5b50; margin-top: 4px; }
+@media (max-width: 460px) {
+  .meal-grid table { font-size: 13px; }
+  .meal-grid tr :is(th, td) { padding-inline: 2px; }
+  .meal-grid th:first-child { width: 39%; padding-left: 7px; }
+  .meal-grid td[data-length=medium] { font-size: 12px; }
+  .meal-grid td[data-length=long] { font-size: 11px; }
+  .meal-grid small { font-size: 11px; }
+}
+@media (max-width: 369px) {
+  .meal-grid table { font-size: 12px; }
+  .meal-grid tr :is(th, td) { padding-inline: 1px; }
+  .meal-grid :is(th, td):last-child { padding-right: 5px; }
+  .meal-grid th:first-child { width: 36%; }
+  .meal-grid td[data-length=medium] { font-size: 11px; letter-spacing: -.35px; }
+  .meal-grid td[data-length=long] { letter-spacing: -.45px; }
+  .meal-grid .weight { display: none; }
+  .meal-grid td[data-length=long] { font-size: 10px; }
+}

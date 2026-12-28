@@ -1,0 +1,273 @@
+{
+  "Cancel": {
+    "additionalProperties": false,
+    "properties": {
+      "expectedVersion": {
+        "minimum": 1,
+        "title": "Expectedversion",
+        "type": "integer"
+      },
+      "requestId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Requestid",
+        "type": "string"
+      }
+    },
+    "required": [
+      "requestId",
+      "expectedVersion"
+    ],
+    "title": "Cancel",
+    "type": "object"
+  },
+  "Confirm": {
+    "additionalProperties": false,
+    "properties": {
+      "displayDigest": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Displaydigest",
+        "type": "string"
+      },
+      "expectedVersion": {
+        "minimum": 1,
+        "title": "Expectedversion",
+        "type": "integer"
+      },
+      "presentationId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Presentationid",
+        "type": "string"
+      },
+      "proposalId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Proposalid",
+        "type": "string"
+      },
+      "requestId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Requestid",
+        "type": "string"
+      },
+      "revision": {
+        "minimum": 1,
+        "title": "Revision",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "proposalId",
+      "expectedVersion",
+      "revision",
+      "displayDigest",
+      "requestId",
+      "presentationId"
+    ],
+    "title": "Confirm",
+    "type": "object"
+  },
+  "Display": {
+    "additionalProperties": false,
+    "properties": {
+      "displayDigest": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Displaydigest",
+        "type": "string"
+      },
+      "expectedVersion": {
+        "minimum": 1,
+        "title": "Expectedversion",
+        "type": "integer"
+      },
+      "proposalId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Proposalid",
+        "type": "string"
+      },
+      "revision": {
+        "minimum": 1,
+        "title": "Revision",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "proposalId",
+      "expectedVersion",
+      "revision",
+      "displayDigest"
+    ],
+    "title": "Display",
+    "type": "object"
+  },
+  "Input": {
+    "$defs": {
+      "Envelope": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "title": "Body",
+            "type": "object"
+          },
+          "kind": {
+            "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+            "title": "Kind",
+            "type": "string"
+          },
+          "pack": {
+            "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+            "title": "Pack",
+            "type": "string"
+          },
+          "schemaVersion": {
+            "const": 1,
+            "default": 1,
+            "title": "Schemaversion",
+            "type": "integer"
+          },
+          "version": {
+            "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack",
+          "kind",
+          "version",
+          "body"
+        ],
+        "title": "Envelope",
+        "type": "object"
+      },
+      "JsonValue": {}
+    },
+    "additionalProperties": false,
+    "properties": {
+      "clientTurnId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Clientturnid",
+        "type": "string"
+      },
+      "conversationId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Conversationid",
+        "type": "string"
+      },
+      "event": {
+        "$ref": "#/$defs/Envelope"
+      },
+      "expectedVersion": {
+        "anyOf": [
+          {
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Expectedversion"
+      },
+      "taskId": {
+        "anyOf": [
+          {
+            "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Taskid"
+      }
+    },
+    "required": [
+      "clientTurnId",
+      "conversationId",
+      "event"
+    ],
+    "title": "Input",
+    "type": "object"
+  },
+  "View": {
+    "$defs": {
+      "JsonValue": {},
+      "State": {
+        "enum": [
+          "received",
+          "planning",
+          "executing",
+          "verifying",
+          "waiting_input",
+          "awaiting_confirmation",
+          "interrupted",
+          "conflict",
+          "cancelled",
+          "failed",
+          "expired",
+          "completed"
+        ],
+        "title": "State",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "allowedActions": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Allowedactions",
+        "type": "array"
+      },
+      "expiresAt": {
+        "title": "Expiresat",
+        "type": "number"
+      },
+      "lastSequence": {
+        "title": "Lastsequence",
+        "type": "integer"
+      },
+      "result": {
+        "additionalProperties": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "title": "Result",
+        "type": "object"
+      },
+      "status": {
+        "$ref": "#/$defs/State"
+      },
+      "taskId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Taskid",
+        "type": "string"
+      },
+      "turnId": {
+        "pattern": "^[a-zA-Z0-9_.:-]{1,128}$",
+        "title": "Turnid",
+        "type": "string"
+      },
+      "version": {
+        "title": "Version",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "taskId",
+      "turnId",
+      "version",
+      "status",
+      "result",
+      "allowedActions",
+      "lastSequence",
+      "expiresAt"
+    ],
+    "title": "View",
+    "type": "object"
+  }
+}

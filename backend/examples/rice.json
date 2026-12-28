@@ -1,0 +1,18 @@
+{
+  "request": {
+    "text": "午餐米饭改成100克",
+    "day": "2026-12-21",
+    "windowDay": "2026-12-21",
+    "draftMeal": "lunch",
+    "draft": [{
+      "name": "米饭", "amount": 120, "unit": "g",
+      "nutrition": {"kcal": 139.2, "carbs": 31.08, "protein": 3.12, "fat": 0.36}
+    }]
+  },
+  "snapshot": {"kcalPercent": 75, "proteinPercent": 25},
+  "responses": [{
+    "message": {
+      "content": "{\"action\":\"update\",\"reply\":\"已调整米饭草稿，请核对。\",\"foods\":[{\"name\":\"米饭\",\"amount\":100,\"unit\":\"g\",\"meal\":\"lunch\",\"kcal\":[110,118],\"carbs\":25.9,\"protein\":[2.5,2.9],\"fat\":0.3,\"fiberG\":0.3,\"sodiumMg\":null}]}"
+    }
+  }]
+}

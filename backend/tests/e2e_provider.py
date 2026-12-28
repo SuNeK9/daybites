@@ -1,0 +1,110 @@
+"""Deterministic responses for the throwaway Playwright server only."""
+
+import asyncio
+import json
+
+from daybites.model import Response
+
+
+class Fixture:
+    async def generate(self, stage, messages, tools, limit):
+        data = messages[1]["content"]
+        payload = json.loads(data[0]["text"] if isinstance(data, list) else data)
+        text = payload.get("本次", payload.get("输入", ""))
+        if stage == "mealPlan":
+            body = {
+                "parts": ["2勺蛋白粉", "一盒牛奶"]
+                if text == "2勺蛋白粉一盒牛奶"
+                else []
+            }
+        elif stage == "meal" and "整单" in text:
+            body = {"action":"keep","foods":[],"reply":"按常见份量估算。",
+                    "billItems":[{"name":"米饭","kcal":800},{"name":"蔬菜","kcal":400}]}
+        elif stage == "photoReview":
+            body = "米饭有一小碗，配菜是擂椒。"
+        elif stage == "audit":
+            body = {"ok": True}
+        elif stage == "meal" and isinstance(data, list):
+            body = {
+                "action": "keep",
+                "foods": [],
+                "photoText": "双椒鸡捞面餐后剩下辣椒和少量面条",
+                "reply": "餐后剩了一些。",
+                "leftoverGrams": 100,
+            }
+        elif stage == "meal" and ("捞面" in text or "慢速" in text):
+            if "慢速" in text:
+                await asyncio.sleep(2)
+            body = {
+                "action": "update",
+                "reply": "按一碗双椒鸡捞面估算。",
+                "foods": [
+                    {
+                        "name": "双椒鸡捞面",
+                        "amount": 400,
+                        "unit": "g",
+                        "kcal": 690,
+                        "carbs": 75,
+                        "fat": 29,
+                        "protein": 32,
+                        "fiberG": 3,
+                        "sodiumMg": 1000,
+                    }
+                ],
+            }
+        elif stage == "meal" and "牛奶" in text:
+            body = {
+                "action": "update",
+                "reply": "按一盒估算。",
+                "foods": [
+                    {
+                        "name": "牛奶",
+                        "amount": 250,
+                        "unit": "mL",
+                        "kcal": 83,
+                        "carbs": 12.5,
+                        "fat": 0,
+                        "protein": 8,
+                        "fiberG": 0,
+                        "sodiumMg": 125,
+                    }
+                ],
+            }
+        elif stage == "meal" and "蛋白粉" in text:
+            body = {
+                "action": "update",
+                "reply": "按两勺估算。",
+                "foods": [
+                    {
+                        "name": "蛋白粉",
+                        "amount": 60,
+                        "unit": "g",
+                        "kcal": 227,
+                        "carbs": 10,
+                        "fat": 1,
+                        "protein": 44,
+                        "fiberG": 0,
+                        "sodiumMg": 60,
+                    }
+                ],
+            }
+        elif stage == "meal" and "改成" in text:
+            body = {
+                "action": "revise",
+                "rows": [1],
+                "reply": "已核对。",
+                "foods": [],
+                "revision": {"op": "grams", "amount": 300},
+            }
+        else:
+            body = {"action": "keep", "reply": "这次只查询，不改动账本。", "foods": []}
+        return Response.model_validate(
+            {
+                "stage": stage,
+                "message": {
+                    "content": body
+                    if isinstance(body, str)
+                    else json.dumps(body, ensure_ascii=False)
+                },
+            }
+        )

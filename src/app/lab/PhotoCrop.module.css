@@ -1,0 +1,15 @@
+.crop {
+  width:min(94vw,460px); max-height:90dvh; margin:auto; padding:18px;
+  border:0; border-radius:18px; color:#302b21; background:#fffcf6;
+}
+.crop::backdrop {background:#171511a8}
+.crop p {margin:6px 0 12px;font-size:14px}
+.frame {position:relative;width:fit-content;margin:0 auto 10px;overflow:hidden}
+.frame img {display:block;max-width:100%;max-height:42dvh}
+.frame div {position:absolute;box-shadow:0 0 0 100vmax #000c;outline:2px solid #ffcf50;outline-offset:-2px}
+.crop label {display:grid;grid-template-columns:22px 1fr 42px;align-items:center;gap:8px;min-height:36px;font-size:14px}
+.crop input {min-width:0;width:100%;accent-color:#846118}
+.crop footer {display:flex;justify-content:space-between;margin-top:10px}
+.crop footer button {padding:10px 16px;border-radius:20px;background:#eeeae1}
+.crop footer button:last-child {background:#ffdb6d}
+.crop button:disabled {opacity:.5}

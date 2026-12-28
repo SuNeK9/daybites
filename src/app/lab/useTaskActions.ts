@@ -1,0 +1,281 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  TaskApi, TaskError, running, type Capabilities, type DraftSpec, type RuntimeTask,
+  type Shown, type TaskDisplay,
+} from "@/client/task-api";
+import type { DayChange } from "@/lib/day-chat";
+import { DuplicateWarning } from "@/lib/meal-duplicates";
+
+type Props = {
+  day: string; active: boolean; busy: boolean; draft?: DraftSpec;
+  restore: (display?: TaskDisplay)=>void;
+  error: (message:string)=>void;
+  progress: (message:string)=>void;
+  saved: (display:TaskDisplay)=>void;
+};
+
+function stable(value: unknown): string {
+  return JSON.stringify(value, (_, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
+}
+function signature(draft?: DraftSpec | TaskDisplay) {
+  if (!draft?.foods?.length) return "";
+  return stable({day:draft.day,meal:draft.meal,foods:draft.foods,choices:draft.choices??[]});
+}
+function actionable(t:RuntimeTask) {
+  return ["waiting_input","awaiting_confirmation","interrupted","conflict"].includes(t.status);
+}
+
+// Keep in-flight effects scoped to a single login and calendar window. A failed
+// V2 operation must not be converted into a legacy mutation.
+export function useTaskActions(props:Props) {
+  const {day,active,busy,draft}=props;
+  const latest=useRef(props);
+  useEffect(()=>{latest.current=props});
+  const channel=useRef<TaskApi|undefined>(undefined);
+  const [enabled,setEnabled]=useState(false);
+  const [features,setFeatures]=useState<string[]>([]);
+  const [selected,select]=useState<RuntimeTask>();
+  const [others,stash]=useState<RuntimeTask[]>([]);
+  const current=useRef<RuntimeTask|undefined>(undefined);
+  const [syncing,setSyncing]=useState(false);
+  const [shown,publish]=useState<Shown>();
+  const seen=useRef<Shown|undefined>(undefined);
+  const synced=useRef("");
+  const revision=useRef(0);
+  const chain=useRef<Promise<unknown>>(Promise.resolve());
+  const [persisted,setPersisted]=useState("");
+  const visibleKey=signature(draft);
+
+  function bind(task?:RuntimeTask,key="",restore=false) {
+    revision.current++;
+    current.current=task;
+    select(task);
+    synced.current=key;
+    setPersisted(key);
+    seen.current=undefined;
+    publish(undefined);
+    if(restore) latest.current.restore(task?.result.display);
+  }
+  function protect(api:TaskApi) {
+    if(api!==channel.current || api.day!==latest.current.day)
+      throw new TaskError("会话已切换，已忽略上一页的结果。",409);
+    return api;
+  }
+  function client(){
+    if(!channel.current)throw new TaskError("请先重新连接任务。",409);
+    return protect(channel.current);
+  }
+
+  useEffect(()=>{
+    return ()=>{
+      channel.current=undefined;
+      revision.current++;
+      chain.current=Promise.resolve();
+    };
+  },[day]);
+
+  async function connect(caps?:Capabilities) {
+    if(!caps || caps.protocol!==2) {
+      setEnabled(false);
+      setFeatures([]);
+      if(channel.current && current.current) {
+        seen.current=undefined;publish(undefined);channel.current=undefined;
+        latest.current.error("当前服务正在切换，已暂停提交这份预览。");
+      }
+      return;
+    }
+    const api=channel.current?.scope===caps.scope && channel.current.day===day
+      ? channel.current : new TaskApi(day,caps.scope);
+    if(channel.current!==api){
+      if(channel.current && channel.current.scope!==caps.scope){
+        // Do not reuse drafts, uploads or local history across account switches.
+        window.location.reload();return;
+      }
+      channel.current=api;
+      bind();
+      stash([]);
+    }
+    setFeatures(caps.features??[]);
+    setEnabled(caps.commit && ["meal","edit","save"].every(k=>caps.kinds.includes(k)));
+    const start=revision.current;
+    const list=await api.active();
+    if(api!==channel.current || start!==revision.current || latest.current.busy)return;
+    const focus=list.tasks.find(t=>t.taskId===list.focus);
+    const waiting=list.tasks.filter(t=>t!==focus && actionable(t));
+    stash(waiting);
+    if(!focus){
+      if(current.current)bind(undefined,"",true);
+      return;
+    }
+    if(running(focus)){
+      latest.current.progress("正在恢复上次识别");
+      try{
+        const finished=await api.wait(focus,stage=>{if(api===channel.current)latest.current.progress(stage)});
+        if(api===channel.current && start===revision.current){
+          bind(actionable(finished)?finished:undefined,signature(finished.result.display),true);
+          if(finished.result.display)latest.current.saved(finished.result.display);
+        }
+      }catch(e){
+        if(api===channel.current)latest.current.error((e as Error).message);
+      }finally{if(api===channel.current) latest.current.progress("")}
+      return;
+    }
+    if(focus.taskId!==current.current?.taskId || focus.version!==current.current.version){
+      bind(focus,signature(focus.result.display),true);
+      if(focus.error)latest.current.error(focus.error);
+    }
+  }
+
+  function queue<T>(fn:()=>Promise<T>):Promise<T>{
+    const api=client();
+    const promise=chain.current.then(()=>{protect(api);return fn()});
+    chain.current=promise.catch(()=>{});
+    return promise;
+  }
+
+  function sync(spec:DraftSpec, ask?:string, fresh=false) {
+    const key=signature(spec);
+    return queue(async()=>{
+      const api=client();
+      if(!fresh && ask==null && key===synced.current && current.current)return current.current;
+      const previous=current.current;
+      const updated=await api.propose({draft:spec},fresh?undefined:previous,ask);
+      protect(api);
+      if(fresh&&previous)stash(all=>[previous,...all.filter(t=>t.taskId!==previous.taskId)]);
+      bind(updated,key);
+      return updated;
+    });
+  }
+  useEffect(()=>{
+    if(!active||busy||!draft||!channel.current||(!enabled&&!current.current)
+       ||!visibleKey||visibleKey===synced.current||current.current?.result.display?.operation==="edit")return;
+    let stale=false;
+    const timer=setTimeout(()=>{
+      setSyncing(true);
+      void sync(draft).catch(e=>{
+        if(!stale)latest.current.error((e as Error).message);
+      }).finally(()=>{if(!stale)setSyncing(false)});
+    },140);
+    return ()=>{stale=true;clearTimeout(timer);setSyncing(false)};
+  },[active,busy,day,visibleKey,enabled,persisted]);
+
+  // Only acknowledge a revision after React rendered its exact contents.
+  const ref=selected?.result.proposal;
+  const visible=selected?.result.display?.operation==="edit" || (!!visibleKey&&persisted===visibleKey);
+  const activateNext=useRef(false);
+  useEffect(()=>{
+    if(!active||busy||!visible||!ref||!selected||!channel.current || seen.current?.proposalId===ref.proposalId)return;
+    const api=channel.current;
+    const activate=activateNext.current;
+    let stale=false;
+    const frame=requestAnimationFrame(()=>{
+      void api.present(selected,activate).then(result=>{
+        if(stale||api!==channel.current||current.current?.version!==selected.version)return;
+        activateNext.current=false;seen.current=result;publish(result);
+      }).catch(e=>{if(!stale)latest.current.error((e as Error).message)});
+    });
+    return ()=>{stale=true;cancelAnimationFrame(frame)};
+  },[active,busy,visible,ref,selected,day]);
+
+  async function run(form:FormData, fresh:boolean, signal:AbortSignal, progress:(s:string)=>void) {
+    const api=client();
+    if(draft && !fresh)await sync(draft);
+    await chain.current;
+    const previous=current.current;
+    let t:RuntimeTask;
+    try {
+      t=await api.recognize(form,fresh?undefined:previous,signal,progress);
+    } catch (error) {
+      // A continuation invalidates the prior proposal as soon as the server accepts it.
+      // Never let an old confirmation button stay active after a failed continuation.
+      if(api===channel.current && previous && !fresh){
+        seen.current=undefined;publish(undefined);
+        await reload().catch(()=>{});
+      }
+      throw error;
+    }
+    protect(api);
+    if(fresh&&previous)stash(all=>[previous,...all.filter(o=>o.taskId!==previous.taskId)]);
+    bind(actionable(t)?t:undefined,signature(t.result.display));
+    if(!t.result.display)throw new TaskError("没有可显示的结果。",409);
+    return t.result.display;
+  }
+
+  async function edit(change:DayChange,ask:string) {
+    const api=client();
+    await chain.current;
+    const previous=current.current;
+    const keep=previous?.result.display?.operation==="edit";
+    const t=await api.propose({edit:change},keep?previous:undefined,ask);
+    protect(api);
+    if(previous&&!keep)stash(all=>[previous,...all.filter(o=>o.taskId!==previous.taskId)]);
+    bind(t,"",true);
+    if(t.result.display)latest.current.saved(t.result.display);
+  }
+
+  async function confirm(text?:string,acknowledge?:string){
+    await chain.current;
+    const api=client(),t=current.current,proof=seen.current;
+    if(!t||!proof||proof.proposalId!==t.result.proposal?.proposalId||
+        (t.result.display?.operation==="save"&&visibleKey!==synced.current)){
+      throw new TaskError("请先核对最新预览。",409,"not_ready");
+    }
+    const duplicates=t.result.display?.duplicates;
+    if(duplicates?.length && acknowledge!==proof.proposalId)
+      throw new DuplicateWarning(duplicates,proof.proposalId);
+    const result=await api.confirm(t,proof,acknowledge?undefined:text,acknowledge||undefined);
+    protect(api);
+    if(result.kind!=="receipt"||!result.display)throw new TaskError("请重新连接以核对确认结果。",409);
+    bind();
+    latest.current.saved(result.display);
+    return result.display;
+  }
+
+  function park() {
+    return queue(async()=>{
+      const task=current.current;
+      if(!task || !actionable(task))return;
+      const api=client();
+      const parked=await api.park(task);
+      protect(api);
+      if(current.current!==task)return;
+      stash(all=>[parked,...all.filter(o=>o.taskId!==parked.taskId)]);
+      bind(undefined,"",true);
+    });
+  }
+
+  function discard() {
+    return queue(async()=>{
+      const t=current.current;
+      if(!t)return;
+      const api=client();
+      await api.cancel(t);protect(api);
+      if(t===current.current)bind();
+    });
+  }
+
+  async function reload(){
+    const api=client();
+    const list=await api.active();
+    protect(api);
+    const focus=list.tasks.find(t=>t.taskId===list.focus);
+    stash(list.tasks.filter(t=>t!==focus&&actionable(t)));
+    bind(focus,signature(focus?.result.display),true);
+  }
+
+  function resume(t:RuntimeTask) {
+    if(current.current && !actionable(current.current))return;
+    const old=current.current;
+    stash(all=>[...(old?[old]:[]),...all.filter(other=>other.taskId!==t.taskId)]);
+    activateNext.current=true;
+    bind(t,signature(t.result.display),true);
+  }
+  return { connect, reload, enabled, features, selected, others, run, sync, edit, confirm, discard, resume, park,
+    managing: enabled || !!selected, ready: !!shown && visible && shown.proposalId===ref?.proposalId,
+    syncing, activeEdit:selected?.result.display?.operation==="edit"?selected.result.display:undefined,
+  };
+}

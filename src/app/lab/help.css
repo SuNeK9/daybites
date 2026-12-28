@@ -1,0 +1,73 @@
+.help-trigger {
+  margin-left: auto;
+  flex: none;
+  gap: 5px;
+  min-height: 44px;
+  margin-block: -4px;
+  padding: 0 10px;
+  border-radius: 22px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.help-trigger:active { background: var(--tint); }
+dialog.help-dialog {
+  margin: auto;
+  border-radius: 22px;
+  width: min(690px, calc(100% - 24px));
+  max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px));
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 16px 50px #231d1233;
+  font-size: 15px;
+  overflow: hidden;
+}
+.help-dialog[open] { display: flex; flex-direction: column; }
+.help-heading {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px 6px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.help-heading h2 { font-size: 18px; }
+.help-heading button { width: 44px; height: 44px; border-radius: 50%; }
+.help-heading button:focus-visible { outline-offset: -4px; }
+.help-content { padding: 14px 16px 22px; overflow-y: auto; overscroll-behavior: contain; }
+.help-content h3 { margin: 18px 0 7px; font-size: 16px; }
+.help-content p + p { margin-top: 8px; }
+.guide-hint { font-size: 13px; color: #67675c; }
+.help-dialog:has(.quick-guide) { max-width: 440px; }
+.quick-guide { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.quick-guide li { position: relative; padding: 6px 0 6px 42px; }
+.quick-guide li + li { margin-top: 10px; }
+.quick-guide li::before {
+  counter-increment: step;
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  font-weight: 700;
+  background: var(--tint);
+}
+.quick-guide p { margin: 4px 0 0; color: #656356; font-size: 14px; line-height: 1.6; }
+.meal-guide { margin-top: 14px; border-top: 1px solid var(--line); }
+.meal-guide p { font-size: 14px; color: #656356; line-height: 1.6; }
+.meal-guide blockquote { margin: 10px 0 14px; background: var(--tint); padding: 10px 12px; border-radius: 12px; font-size: 14px; }
+.meal-guide-photo { overflow-x: auto; margin-top: 8px; border-radius: 12px; overscroll-behavior-x: contain; }
+.meal-guide-photo button { display: block; width: 100%; padding: 0; cursor: zoom-in; }
+.meal-guide-photo button[aria-pressed="true"] { width: 820px; cursor: zoom-out; }
+.meal-guide-photo img { display: block; width: 100%; height: auto; }
+@media (max-height: 850px) {
+  .help-content:has(.quick-guide) { padding-block: 10px 12px; }
+  .quick-guide li { padding-block: 3px; }
+  .quick-guide li + li { margin-top: 7px; }
+  .meal-guide { margin-top: 10px; }
+  .meal-guide h3 { margin-top: 10px; }
+  .meal-guide blockquote { margin-block: 7px 9px; }
+}

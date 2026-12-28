@@ -1,0 +1,69 @@
+{
+  "request": {
+    "text": "把加餐里的米饭移到晚餐，蛋白粉不动",
+    "day": "2026-12-21",
+    "windowDay": "2026-12-21"
+  },
+  "snapshot": {
+    "entries": [
+      {
+        "name": "蛋白粉",
+        "day": "2026-12-21",
+        "meal": "snack",
+        "amount": 30,
+        "unit": "g",
+        "status": "recorded",
+        "nutrition": {
+          "kcal": 111
+        }
+      },
+      {
+        "name": "米饭",
+        "day": "2026-12-21",
+        "meal": "snack",
+        "amount": 120,
+        "unit": "g",
+        "status": "recorded",
+        "nutrition": {
+          "kcal": 140
+        }
+      }
+    ]
+  },
+  "responses": [
+    {
+      "stage": "meal",
+      "message": {
+        "tool_calls": [
+          {
+            "id": "get_records",
+            "function": {
+              "name": "get_records",
+              "arguments": "{\"day\": \"2026-12-21\", \"meal\": \"snack\"}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "stage": "meal",
+      "message": {
+        "tool_calls": [
+          {
+            "id": "propose_changes",
+            "function": {
+              "name": "propose_changes",
+              "arguments": "{\"changes\": [{\"day\": \"2026-12-21\", \"row\": 2, \"toMeal\": \"dinner\"}]}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "stage": "meal",
+      "message": {
+        "content": "{\"action\": \"keep\", \"foods\": [], \"reply\": \"请核对预览。\"}"
+      }
+    }
+  ]
+}

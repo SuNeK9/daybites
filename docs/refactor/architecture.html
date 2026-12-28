@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>食迹 DayBites 2.0 · 交互式架构图</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1b3431;background:#f6f7f3;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}button,select{color:inherit;font:inherit}button{background:none;border:0;padding:0;cursor:pointer;border-radius:8px}button:focus-visible,select:focus-visible{outline:3px solid #e2a438;outline-offset:3px}h1,h2,h3,p{margin:0}svg{display:block;flex-shrink:0}button{touch-action:manipulation}
+:root{--ink:#193a34;--green:#067762;--soft:#657774;--line:#dce3dc;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+main,header>div{width:min(1460px,94%);margin:auto}header{border-bottom:1px solid var(--line);background:#ffffffb8}.brandbar,.row,.flex,.top,.tabs,.n,.head,.legend,.tools,.progress{display:flex;align-items:center}.row,.top,.brandbar,.head{justify-content:space-between;gap:12px}.flex{gap:10px}.brandbar{height:62px}.brand{font-size:19px;font-weight:800;letter-spacing:1px}.brand b{font-size:14px;letter-spacing:.1px}.brand span{height:18px;border-left:1px solid #ccd7d0;margin:0 6px}.brand small,.tools{font-size:13px;color:var(--soft);font-weight:500;letter-spacing:.2px}.tools{gap:22px}.tools button{display:flex;align-items:center;gap:6px}.tools button:hover{color:var(--green)}.title{padding:28px 0 20px}.title h1{font-size:clamp(24px,2.3vw,36px);line-height:1.3;letter-spacing:-.5px}.title p{font-size:14px;color:var(--soft);margin-top:7px}.tabs{padding:4px;gap:2px;background:#e8ece5;border:1px solid #dce3da;border-radius:14px;flex-shrink:0}.tabs button{padding:8px 15px;font-size:14px;font-weight:600;color:#536662;border-radius:10px;transition:.18s}.tabs button[aria-pressed=true]{color:var(--green);background:white;box-shadow:0 1px 4px #1d473517}.tabs button:hover{color:#008468}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(312px,26vw,380px);gap:20px;align-items:start}
+.board,aside,.words{border:1px solid #dbe3db;border-radius:22px;background:white;box-shadow:0 4px 12px #27493804;overflow:hidden}.board{background:radial-gradient(#dee5de 0.85px,transparent 1.1px) 0 0/18px 18px,#fcfdfa}.heading{background:#ffffffef;border-bottom:1px solid #e3e9e3;padding:14px 22px;font-size:13px;color:#677874}.heading b{color:var(--ink);font-size:14px}.legend{gap:16px;flex-wrap:wrap}.legend span{display:flex;gap:6px;align-items:center}.legend em{display:inline-block;width:21px;border-top:1.5px solid #66827c}.legend em.dashed{border-top-style:dashed}
+.map{position:relative;padding:22px 24px}.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2.35vw,42px)}.mid{display:grid;grid-template-columns:calc((100% - var(--g)*2)/3*2 + var(--g)) 1fr;gap:var(--g);--g:clamp(16px,2.35vw,42px);margin:36px 0}.stack{display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:16px}
+.n,.boxTitle{position:relative;z-index:1;text-align:left;transition:box-shadow .16s,background .16s,border-color .16s,opacity .16s;width:100%;min-width:0}.n{min-height:72px;background:#fff;padding:14px;gap:12px;border:1px solid #d3ded9;box-shadow:0 2px 4px #163d2905;border-radius:14px}.n strong,.n small{display:block}.n strong{font-size:16px;line-height:1.45}.n small{color:#647570;font-size:12px;line-height:1.5;margin-top:3px}.n i,.head i{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;flex-shrink:0;background:var(--tint);color:var(--tone)}
+.n:hover,.n.sel,.boxTitle:focus-visible{border-color:var(--tone);background:#fff;box-shadow:0 0 0 2px var(--tone),0 5px 14px #15412f12}.n.sel strong{color:var(--tone)}.quiet{opacity:.46}.quiet:hover,.quiet.sel{opacity:1}.a{--tone:#33639d;--tint:#eaf1fc}.b{--tone:#007762;--tint:#dbf4e9}.c{--tone:#875b1f;--tint:#fcf0d7}.d{--tone:#7b579c;--tint:#f3edfc}.e{--tone:#ad5133;--tint:#ffede2}
+.core{border:1px solid #9acdba;background:#e8f6ef;border-radius:19px;padding:15px;position:relative;z-index:1;display:grid;gap:13px;grid-template-rows:auto 1fr}.core:has(.boxTitle.sel),.core:has(.boxTitle:hover){box-shadow:0 0 0 2px #168167}.inside{display:grid;grid-template-columns:1fr 1fr;gap:12px}.core .n{border-color:#c5dfd1;min-height:78px}.core .n small{font-size:12px}.boxTitle{color:#10584b;display:flex;align-items:center;gap:10px;padding:2px 4px}.boxTitle strong{font-size:19px}.boxTitle small{font-size:13px}.boxTitle span{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:12px}.boxTitle b{font-weight:600}.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.route{fill:none;stroke:#829891;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#end)}.route.alt{stroke-dasharray:4 5}.route.hot{stroke:#007762;stroke-width:2.25;marker-end:url(#active)}
+.caption{padding:14px 22px;background:#fff;border-top:1px solid #e3e9e3;font-size:13px;color:#526861}.caption .flex{align-items:flex-start}.caption svg{margin-top:2px;color:var(--green)}aside{position:sticky;top:12px}.head{padding:16px 22px;border-bottom:1px solid #e8ede7;color:#60736f;font-size:13px}.head i{width:8px;height:8px;background:var(--tone)}.head button,.close{display:flex;align-items:center;gap:6px;font-size:13px;color:#4f6c65}.head button[aria-pressed=true]{color:var(--green);font-weight:600}.detail{padding:23px 24px 21px}.en{color:var(--tone);font:600 12px/1.5 var(--mono);letter-spacing:.5px}.detail h2{font-size:25px;margin:4px 0 11px;line-height:1.43}.detail p{font-size:15px;line-height:1.82;color:#435c56}.example{background:#163e36;color:white;border-radius:15px;padding:16px 18px 17px;margin:20px 0}.example .flex{font-weight:650;font-size:13px;color:#a6e6cd;gap:7px}.example p{font-size:14px;line-height:1.8;color:#fff;margin-top:7px}.status{border-top:1px solid #e7ebe5;padding:14px 0 0;color:var(--soft);font-size:13px}.status b{color:#536961;font-size:12px}.status code:before{content:"源码位置　";color:#677777;font-family:inherit}.status code{display:block;color:#4b645d;margin-top:6px;font:12px/1.5 var(--mono);overflow-wrap:anywhere}.more{margin:0 0 15px;font-size:13px;color:#445d57}.more .flex{flex-wrap:wrap;gap:6px;margin-top:7px}.chip{color:#166655;background:#eef5f0;padding:5px 9px;font-size:13px}.chip:hover{background:#d8eee2}
+.walk{margin:0 0 16px;display:flex;align-items:center;gap:16px;border:1px solid #c7ddd2;border-radius:16px;background:#fff;padding:15px 20px}.walk p{flex:1;color:#284a41;font-size:15px}.walk b{font:600 14px var(--mono);color:var(--green)}.progress{gap:4px}.progress button{border-radius:4px;padding:9px 0}.progress button:after{content:"";display:block;height:5px;width:18px;border-radius:4px;background:#d9e2df}.progress button.done:after{background:#70b79e}.progress button.now:after{background:var(--green)}.step{padding:7px 14px;background:#edf3ef;color:#204e40;font-size:14px;font-weight:600}.next{color:white;background:var(--green)}.step:disabled{opacity:.45;cursor:default}.foot{margin:18px 0 30px;padding:0 4px;font-size:12px;color:#677b73}.foot b{color:#3e6256}.words{padding:22px 24px;margin-top:18px}.words summary{font-weight:700;cursor:pointer}.words section{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 28px;padding:22px 0 4px}.words b{font-size:15px}.words p{font-size:14px;color:#536b63;margin-top:3px}.mobileOnly{display:none}.pinIcon{display:none}button.sel[aria-pressed=true] .pinIcon{display:block;position:absolute;top:5px;right:5px;color:var(--tone)}
+[hidden]{display:none!important}
+@media(min-width:1600px){.map{padding:30px 34px}.n{min-height:86px}.mid{margin:44px 0}.stack{gap:18px}.core{padding:19px}.inside{gap:17px}.n small,.core .n small{font-size:13px}.detail{padding:27px}}
+@media(max-width:1260px){.n{gap:9px;padding:11px}.n strong{font-size:15px}.n i{width:30px;height:32px}.map{padding:20px}.layout{gap:14px}.tabs button{padding:8px 11px}.detail{padding:19px}.boxTitle small{font-size:12px}.boxTitle strong{font-size:17px}.core{padding:12px}.inside{gap:10px}}
+@media(max-width:1100px){.n i{display:none}.n{justify-content:center;text-align:center;padding:10px 5px}.layout{grid-template-columns:minmax(0,1fr) 290px}.boxTitle span{display:none}.tabs button{font-size:13px}.walk{gap:10px}.progress{display:none}.title .top{align-items:flex-start;flex-direction:column}.title{padding:22px 0 15px}.mid{margin:30px 0}.detail h2{font-size:22px}.detail p{font-size:14px}.heading{padding:13px 16px}.map{padding:18px}.legend{gap:8px}.head{padding:14px 19px}}
+@media(max-width:860px){.brandbar{height:52px}.tools button:last-child,.brand small,.brand span,.desktopOnly{display:none}.layout{display:block}.mobileOnly{display:flex}aside{position:fixed;z-index:5;top:auto;bottom:0;left:0;right:0;max-height:49dvh;overflow:auto;border-radius:20px 20px 0 0;box-shadow:0 -9px 38px #102d3324;padding-bottom:env(safe-area-inset-bottom);display:none}aside.shown{display:block}.head{position:sticky;z-index:2;background:white;top:0}.detail{padding:12px 19px 18px}.detail h2{font-size:21px;margin:2px 0 5px}.example{margin:12px 0;padding:12px 15px}.detail p{font-size:14px;line-height:1.65}.close{font-size:14px}.walk{padding:10px 14px;flex-wrap:wrap}.walk p{flex-basis:100%;order:-1;font-size:14px}.walk b{margin-right:auto}.foot{gap:4px;align-items:start;flex-direction:column}.words section{grid-template-columns:1fr 1fr}.title p{font-size:13px}.n i{display:grid}.n{flex-direction:column}.core .n{min-height:76px}.n i{height:25px;width:27px;border-radius:8px}.n i svg{height:17px}.caption,.heading{font-size:12px}.tabs{justify-content:space-between;align-self:stretch}.tabs button{flex:auto;padding:7px}.title h1{font-size:25px}.boxTitle span{display:flex}.words{padding:16px}.sheetOn{padding-bottom:50dvh}.walk:not([hidden])~.layout aside.shown{max-height:42dvh}.mobileNav{margin-left:auto;gap:9px}.mobileNav button{font-size:12px;padding:4px 7px}}
+@media(max-width:600px){.map{padding:16px 10px}.heading{padding:12px}.heading b{font-size:13px}.legend em{width:12px}.legend{font-size:11px}.n i,.boxTitle small,.n small{display:none}.n{min-height:55px;padding:10px 3px;gap:4px;border-radius:10px}.n strong{font-size:13px}.stack .n small{display:block;line-height:1.45;font-size:11px}.stack .n{padding:8px}.core{gap:9px;padding:9px}.core .n{min-height:60px}.core .n i{display:grid}.boxTitle{gap:5px;padding:2px}.boxTitle strong{font-size:15px}.boxTitle span b{display:none}.boxTitle span{margin-left:auto}.mid{margin:25px 0}.inside{gap:7px}.stack{gap:10px}.caption{padding:12px}.tabs button{font-size:12px;padding:7px 3px}.words section{grid-template-columns:1fr}.title h1{font-size:22px}.brand{font-size:17px}.tools{font-size:12px}.title{padding:18px 0 12px}.boxTitle>svg{width:18px}.board{border-radius:16px}.title p{display:none}.head .flex{gap:6px}.walk{margin-bottom:12px}.legend span{gap:3px}.title .top{gap:12px}}
+@media(max-width:380px){.heading b{font-size:12px}.heading .legend span:first-child{display:none}.map{padding:14px 8px}.stack .n small{font-size:10px}.stack .n{padding:5px}.n strong{font-size:12px}.inside{gap:5px}.core{padding:7px}.title h1{font-size:21px}}
+@media(min-width:861px){.mobileOnly{display:none!important}}
+@media(max-width:860px){.desktopOnly{display:none!important}.mobileNav .next{color:#fff}.mobileNav .step,.head .close,.heading b{white-space:nowrap}.mobileNav .step{padding:6px 9px}.head{gap:6px;padding:12px 14px}.head .flex{font-size:12px}.head .close{font-size:12px}.mobileNav{gap:6px}}
+@media(max-width:600px){.stack .n{padding:7px 3px}.stack .n strong{font-size:12px}.stack .n small{font-size:10px}.head .flex{gap:4px}.head .flex i{display:none}.stack .n small{max-width:7em}.heading{gap:5px}}
+@media(max-width:380px){.mobileNav .step{padding:5px}.head{padding:8px}.heading .legend span:nth-child(2){display:none}.stack .n strong{font-size:11px}}
+@media(min-width:861px){aside{max-height:calc(100dvh - 24px);overflow-y:auto;scrollbar-width:thin}.head{position:sticky;top:0;background:white;z-index:1}}
+@media(max-width:480px){.tabs{gap:0;padding:3px}.tabs button{padding:8px 1px;font-size:clamp(11px,3.08vw,12px);white-space:nowrap}}
+@media(min-width:861px) and (max-height:800px){.title{padding:16px 0}.title h1{font-size:26px}.title p{margin-top:4px}.heading,.caption{padding:11px 16px}.map{padding:16px}.n{min-height:58px;padding:10px}.detail{padding:16px 18px}.example{margin:14px 0}.head{padding:12px 18px}}
+.tools button{white-space:nowrap}.infraIntro{color:#536b63;margin:10px 0 16px;font-size:14px}
+.infra{display:grid;grid-template-columns:2fr 3fr;align-items:center;font-size:14px}
+.infra button{background:white;border:1px solid #ccd9d4;border-radius:11px;min-width:0;line-height:1.5;padding:11px 6px;color:#1b433c;width:100%;max-width:240px}
+.infra button[aria-pressed=true],.infra button:hover{border-color:#007762;color:#006853;box-shadow:inset 0 0 0 1px #007762}
+.infra button small{display:block;font-size:12px;color:#546e65;margin-top:3px}
+.pathIn{display:grid;grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr) 32px;align-items:center}
+.flowArrow{font-size:20px;text-align:center;color:#688378}
+.machine{background:#edf7f0;border:1px solid #bcdace;border-radius:15px;position:relative;padding:35px 14px 21px}
+.machine strong{position:absolute;top:6px;left:15px;color:#426957;font-size:12px}
+.machine .pathIn{grid-template-columns:1fr 32px 1fr 32px 1fr}
+.modelLane{grid-column:2;display:flex;flex-direction:column;align-items:center}
+.modelLane span{padding:9px 0;width:0;white-space:nowrap;text-indent:8px;font-size:12px;position:relative;color:#75538a}
+.modelLane span:before{content:"";position:absolute;right:100%;top:0;height:100%;border-left:1px dashed #9464b1}
+.modelLane button{width:33%;color:#744e8f;background:#fcfaff;border-color:#d9cbe4}
+.hostNote{padding:16px 20px;background:#f5f8f4;border-radius:14px;margin-top:16px}
+.hostNote p{line-height:1.7;color:#314f46}.hostNote b{color:#086450}
+#hosting,#terms{scroll-margin-top:12px}
+@media(max-width:860px){
+ .infra{display:flex;flex-direction:column}.pathIn,.machine{width:100%}
+ .infra>.pathIn{grid-template-columns:1fr 30px 1fr;justify-items:center;max-width:480px}
+ .infra>.pathIn>.flowArrow:last-child{grid-column:1/-1;transform:rotate(90deg)}
+ .machine{padding:32px 9px 12px}.machine .pathIn{grid-template-columns:1fr 20px 1fr 20px 1fr}
+ .modelLane{width:100%}.modelLane button{width:45%}.hostNote{padding:12px}
+ .infraIntro .mobileOnly{display:inline}.infra button{font-size:13px;padding:9px 3px}.infra button small{font-size:11px}
+}
+@media(max-width:600px){
+ .words{padding:15px 12px}.infra .flowArrow{font-size:15px}.infraIntro{font-size:13px}
+ .machine .pathIn{grid-template-columns:1fr 15px 1fr 15px 1fr}
+ .machine .pathIn button{min-height:72px}.machine .pathIn button small{line-height:1.2}
+ .tools{gap:14px}.tools button{font-size:12px}
+}
+@media(max-width:420px){.brand{gap:6px}.brand b{display:none}.tools{gap:12px}.tools button{gap:3px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{body{background:white}main,header>div{width:100%}.tools,.walk,.tabs,.desktopOnly,.mobileOnly,.pinIcon,.words{display:none!important}.layout{display:block}.board{break-inside:avoid}.map{padding:14px}.title{padding:10px 0}.title h1{font-size:24px}.heading,.caption{padding:9px 12px}.core .n{min-height:60px}.mid{margin:24px 0}.quiet{opacity:1!important}aside{position:static;display:block!important;max-height:none!important;margin-top:12px;box-shadow:none;break-inside:avoid}.head,.more,.status{display:none}.example{background:white;border:1px solid #ccc;margin:8px 0;padding:10px 15px}.example p,.example .flex{color:#153f35}.detail{padding:12px}.detail p{font-size:13px}.detail h2{font-size:18px;margin:2px 0}.sheetOn{padding:0}}
+</style>
+</head>
+<body>
+<header><div class="brandbar">
+<div class="brand flex"><svg width="36" height="38" viewBox="0 0 56 55" fill="none" stroke="#253630" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M28 12Q18 14 16 4Q25 3 28 12Q31 1 40 3Q38 12 28 12" fill="#9cc47a"/><path d="M28 10C19 10 8 24 4 37Q0 51 18 51H38Q56 51 52 37C48 24 37 10 28 10" fill="#fffef6"/><path d="M19 50V40Q19 38 22 38H34Q37 38 37 40V50Z" fill="#2e433a"/><path d="M17 29v2m22-2v2M24 31q4 5 8 0"/><path d="M12 35h4M40 35h4" stroke="#ee9775"/></svg>食迹 <b>DayBites</b><span></span><small>工程图解 &nbsp; / &nbsp; 2.0</small></div>
+<div class="tools"><button id="hostButton" aria-controls="hosting">部署位置</button><button id="gloss" aria-controls="terms">术语速查</button><button id="print">打印</button></div></div></header>
+<main>
+<div class="title"><div class="top"><div><h1>食迹是怎样记住一顿饭的？</h1><p>从一条消息到一笔账，看看模型、程序和人各自负责什么。</p></div>
+<nav class="tabs" aria-label="选择讲解场景"><button data-tab="home" aria-pressed="true">架构全貌</button><button data-tab="meal">记录早餐</button><button data-tab="edit">餐后改账</button><button data-tab="read">查钠来源</button><button data-tab="recover">断线恢复</button></nav></div></div>
+<section class="walk" hidden aria-label="案例分步讲解"><b id="count"></b><div class="progress"></div><p aria-live="polite" id="story"></p><div class="flex"><button class="step prev">上一步</button><button class="step next">下一步</button></div></section>
+<div class="layout">
+<section class="board" aria-label="食迹运行时调用图">
+<div class="row heading"><b>系统架构 · V2</b><div class="legend"><span><em></em>主流程</span><span><em class="dashed"></em>按需调用</span><span class="desktopOnly" id="hint">悬停查看，点击固定</span><span class="mobileOnly">点模块看解释</span></div></div>
+<div class="map">
+<svg class="wires" aria-hidden="true"><defs><marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8z" fill="#829891"/></marker><marker id="active" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8z" fill="#007762"/></marker></defs><g></g></svg>
+<div class="tri" id="topLane"></div>
+<div class="mid"><div class="core b" id="runtime"><button class="boxTitle" data-id="core" aria-controls="reader"></button><div class="inside"></div></div><div class="stack"></div></div>
+<div class="tri" id="bottomLane"></div>
+</div>
+<div class="caption"><div class="flex"><span id="tipIcon"></span><span id="caption">只读问题在查到结果后就能回答。要改账，还要走完下方的确认和写入流程。</span></div></div>
+</section>
+<aside id="reader" class="b" aria-label="模块讲解">
+<div class="head"><div class="flex"><i></i><span id="label">模块讲解</span></div><button class="desktopOnly" id="pin" aria-pressed="false"></button><div class="flex mobileOnly mobileNav" hidden><button class="step prev">上一步</button><button class="step next">下一步</button></div><button class="mobileOnly close">收起</button></div>
+<div class="detail" aria-live="polite" aria-atomic="true"><div class="en"></div><h2></h2><p id="explain"></p><div class="example"><div class="flex" id="eg"></div><p id="sample"></p></div>
+<div class="more">关联概念<div class="flex"></div></div><div class="status"><b id="phase"></b><code aria-label="对应源码路径"></code></div></div>
+</aside>
+</div>
+<details id="hosting" class="words">
+<summary>这些模块分别跑在哪里？</summary>
+<div class="infraIntro">从你的设备到服务器，沿着箭头看一次请求。<span class="desktopOnly">悬停或点选看细节。</span><span class="mobileOnly">点方框看细节。</span></div>
+<div class="infra">
+<div class="pathIn">
+<button data-host="client"><b>手机或电脑</b><small>用户界面</small></button>
+<span class="flowArrow" aria-hidden="true">→</span>
+<button data-host="tunnel"><b>公网入口</b><small>Cloudflare Tunnel</small></button>
+<span class="flowArrow" aria-hidden="true">→</span>
+</div>
+<div class="machine">
+<strong>同一台服务器</strong>
+<div class="pathIn">
+<button data-host="web"><b>网页服务</b><small>Next.js</small></button>
+<span class="flowArrow" aria-hidden="true">→</span>
+<button data-host="service"><b>应用服务</b><small>FastAPI · Python</small></button>
+<span class="flowArrow" aria-hidden="true">→</span>
+<button data-host="store"><b>数据库</b><small>SQLite</small></button>
+</div>
+</div>
+<div class="modelLane"><span>按需调用</span><button data-host="outside"><b>外部模型服务</b><small>图文理解</small></button></div>
+</div>
+<div class="hostNote" aria-live="polite"><b id="hostTitle"></b><p id="hostDetail"></p></div>
+</details>
+<details class="words" id="terms"><summary>第一次接触这些概念？打开术语速查</summary><section></section></details>
+<div class="row foot"><span><b>读图提示</b>　每个方框是一项职责，多个方框可以运行在同一个服务里。</span><span id="snapshot">2026.12.26　·　V2 已向全部账号开放，图中为示例数据</span></div>
+</main>
+<noscript>请允许浏览器运行本地脚本以查看交互图。本文件无需联网。</noscript>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+const paths={
+  phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2ZM10 18h4M10 6h4',
+  gate:'M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6',
+  layers:'m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5',
+  cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+  task:'M4 5h16v15H4zM8 3v4m8-4v4M8 11h8m-8 4h5',
+  context:'M20 12V4H3v13h3v4l5-4h2M7 8h8m-8 4h4M20.5 16.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM20 19l2 2',
+  plan:'M9 2h6v5H9zM2 17h6v5H2zM16 17h6v5h-6zM12 7v5m-7 5v-5h14v5',
+  tool:'M16 3a6 6 0 0 0-7 8L3 17a3 3 0 1 0 4 4l6-6a6 6 0 0 0 8-7l-4 4-5-5Z',
+  check:'M20 12a8 8 0 1 1-4-7M9 11l3 3 9-10',
+  checkpoint:'M3 12a9 9 0 1 1 3 7m-3-7V5m0 7h6M12 7v6l4 2',
+  rule:'M2 5q5-3 10 0 5-3 10 0v15q-5-3-10 0-5-3-10 0Zm10 0v15',
+  ai:'M11 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM20 2v5m-2.5-2.5h5',
+  log:'M3 3v17h18M7 15v-4m5 4V6m5 9V9',
+  receipt:'M5 2h14v20l-4-3-3 3-3-3-4 3ZM9 7h6m-6 4h5m-5 4h3',
+  commit:'M6 10V7a6 6 0 0 1 12 0v3M4 10h16v11H4zM12 14v3',
+  db:'M4 6c0-5 16-5 16 0s-16 5-16 0Zm0 0v12c0 5 16 5 16 0V6M4 12c0 5 16 5 16 0',
+  pin:'M8 3h8l-1 6 4 4v2H5v-2l4-4ZM12 15v7',
+  book:'M3 21V5q0-2 2-2h15v15H6q-3 0-3 3Zm0 0h17M8 8h7m-7 4h4',
+  print:'M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z',
+  info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.4',
+  cursor:'M5 3l15 9-7 1-3 7ZM13 13l6 8'
+};
+function icon(key,size=20){return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="'+paths[key]+'"/></svg>'}
+// 标题、摘要、英文、图标、配色、说明、示例、关联模块、代码入口、阶段
+const info={
+  ui:['用户端','输入、展示、确认','Next.js / React','phone','a','这是你打开的食迹页面。它把文字、照片和点击动作送到服务器，展示计算结果。重新打开页面时，可以按任务编号查询刚才进行到哪一步。','发一张餐后照，看到的是“原来 400 克，预计吃了 300 克”的预览。改动前，还能修改份量或取消。',['api','preview','task'],'src/app/lab/Chat.tsx','app'],
+  api:['接入层','核对身份与请求','FastAPI / HTTP','gate','a','API 是前端与服务端约定好的沟通方式。接入层先核对是谁、从哪来、格式是否正确，再把请求交给应用。','两个人都发“刚刚那碗面”，各自只会查到自己账号下的记录。过期的登录状态需要重新验证。',['app','tool'],'backend/daybites/web/runtime_api.py','app'],
+  app:['应用层','组织一次操作','Application service','layers','a','把一次用户动作变成系统能执行的请求。它负责把登录账号、当前任务、业务规则和存储连接起来，决定是读数据、继续任务，还是提交已确认的修改。','用户只问“今天的钠来自哪几样”，应用取出当天记录并返回汇总，整条路径都不用写账。',['core','commit','domain'],'backend/daybites/application/turns.py','app'],
+  core:['智能体运行框架','通用执行内核','Agent Harness','cpu','b','Harness 是围绕模型的一套程序。它记住任务做到哪了，挑选本轮需要的资料，安排可用工具，再检查结果。即使换一个模型，这些步骤仍由程序负责。','你说“刚才那碗面改成 300 克”。框架负责找回任务、核对记录和准备预览。食迹的规则负责计算热量，最终写入由应用层执行。',['task','context','plan','domain'],'backend/agent_core/','kernel'],
+  task:['任务状态','记住在办哪件事','Task · Turn · Version','task','b','一次对话可以包含多个任务。每发一次消息算一轮。同一任务有稳定编号，每次更新都有版本号。这样既能接上短回复，也能识别过时的操作。','“不是剩 100 克，是剩 80 克”会产生新预览。旧页面里按 100 克算的确认按钮不能再修改这条记录。',['checkpoint','preview','commit'],'backend/agent_core/state.py · runtime.py','kernel'],
+  context:['上下文','挑选本轮证据','Context · Evidence','context','b','上下文就是模型这一次实际能看到的材料。程序按账号、任务、时间和长度挑选相关文字与记录，给不同来源标上出处。','平时沿用照片解析文字。你要求“再看看米饭有多少”，模型可申请复查相关照片。被拒绝、失效或不属于你的照片不能取用。',['tool','domain','model'],'backend/agent_core/context.py','kernel'],
+  plan:['执行计划','排顺序、并行处理','Plan · DAG','plan','b','有些步骤必须等前一步完成，有些可以同时做。把这种先后关系画成没有环的箭头图，就叫 DAG。程序还会给步骤设定并发数、超时和重试上限。','“两勺蛋白粉一盒牛奶”先由模型拆成两项，再分别查规格。已能精确换算的项目直接算，需要估算的独立项目可并行执行。',['tool','model','check'],'backend/agent_core/execution.py','kernel'],
+  tool:['工具与权限','限定能查什么','Tool registry · Budget','tool','b','工具是程序开放给模型的有限功能，例如查记录或复看一组图片。程序核对参数、权限和剩余调用次数，工具只返回资料或建议。','模型可以请求查看某一餐的照片。服务器核对所属账号和可用时间后才取图。写入账本的能力没有交给模型。',['context','model','commit'],'backend/agent_core/execution.py · gateway.py','kernel'],
+  check:['结果校验','拦住不合理的结果','Verification','check','b','先检查返回数据能否读懂，再核对来源、单位和业务约束。检查失败就修正、询问缺失信息或安全停止，避免让错误结果进入可确认状态。','模型估了一盒 250 毫升，个人食品库却明确写着每盒 200 毫升。没有其他数量说明时，按库中规格重算。',['domain','preview','context'],'backend/agent_core/verification.py','kernel'],
+  checkpoint:['恢复与重试','断线后接着办','Checkpoint · Replay','checkpoint','b','检查点是程序保存的一段进度。重新连接先查已有结果，能复用就不用重复执行。对存在副作用的步骤，还要检查有没有成功回执。','已确认后网络中断，再次打开可读回成功结果。一次请求即使发送两遍，也只应生成一份账本变更。',['task','commit','db'],'backend/agent_core/checkpoints.py · runtime.py','kernel'],
+  domain:['食迹规则','营养与份量','Domain pack','rule','c','这里定义食迹特有的知识。比如如何把一盒换成毫升，如何解释餐前和餐后照片，怎样处理数值未知的营养项。换成另一个应用时，可替换这一部分。','库中每盒 200 毫升，每 100 毫升 33.2 千卡，一盒就是 66.4 千卡。用户明确说喝了 150 毫升时，按 150 毫升算。',['core','check','db'],'backend/daybites/domain/serving.py · nutrition.py','domain'],
+  model:['模型与数据','理解与检索','Ports · Adapters','ai','d','端口规定“我需要什么能力”，适配器负责“怎么调用具体服务”。模型理解自然语言和图片，数据接口按权限读取食品库、账本和临时照片。','线上可接真实模型，隔离测试则用预先写好的模型回复。两种都走同一套运行框架，测试可重复且不动真实账本。',['tool','logs','plan'],'backend/daybites/infrastructure/provider.py','adapter'],
+  logs:['观测与评测','排错与回放','Trace · Evaluation','log','d','观测记录哪些步骤执行了、耗时多久、哪里失败。评测用脱敏或合成案例检查结果是否符合预期。在隔离环境重放可定位问题。','查牛奶被算成 250 毫升时，分别检查是否匹配到牛奶、是否取到了 200 毫升规格，以及谁覆盖了换算值。',['plan','check','checkpoint'],'evals/daybites/acceptance.py · evals/core/check.py','adapter'],
+  preview:['提案与确认','先展示修改内容','Proposal · Presentation','receipt','e','提案是待确认的变更，列明要改哪条、怎么改。展示时绑定提案版本，用户在看过这版后才能确认。明确的取消会终止这次修改。','双椒鸡捞面原记 400 克、690 千卡。若按比例扣掉 100 克，预览会显示 300 克、约 518 千卡。这里只演示等比例估算。',['task','check','commit'],'backend/daybites/application/proposals.py','app'],
+  commit:['写入服务','核对版本、只写一次','Transaction · Idempotency','commit','e','由受信程序复核身份、提案和账本是否有变化。账本修改与成功回执在同一笔事务里完成，一起成功或一起撤销。相同确认重发只会得到原来的结果，这叫幂等。','手机点了确认，电脑又发了一次相同请求，账本只改一次。如果原记录已被手工改过，就先重新核对，避免覆盖。',['db','checkpoint','preview'],'backend/daybites/application/ledger_commands.py','app'],
+  db:['持久化存储','账本、任务、回执','SQLite · Storage','db','e','程序退出后仍然保留所需数据。账本记录最终结果，任务记录过程，回执说明一次修改是否已成功。临时照片受单独的访问和过期规则约束。','重新登录可以查到已保存的记录。即使临时照片过期，已确认的餐次也不会随图片一起消失。',['commit','checkpoint','context'],'backend/runtime_adapters/storage.py · backend/daybites/infrastructure/','adapter']
+};
+const phases={kernel:'第一阶段 · 通用内核已通过隔离验证',app:'第二阶段 · 新版已向全部账号开放',domain:'第二阶段 · 食迹规则可独立启停',adapter:'共用组件 · 存储、模型与验证工具'};
+const stories={
+  meal:[
+    ['ui','输入“两勺蛋白粉一盒牛奶”，开始一条早餐记录。'],
+    ['api','核对当前登录账号，确保只查自己的食品库。'],
+    ['plan','模型先把整句话拆成两项，程序再分别安排处理。'],
+    ['domain','蛋白粉每勺 30 克，两勺共 60 克。牛奶每盒 200 毫升。'],
+    ['check','牛奶按 33.2 × 2 算得 66.4 千卡，不能沿用模型猜的 250 毫升。'],
+    ['preview','合计 227.04 + 66.4 ≈ 293 千卡。看过日期和餐次后，点一次确认。'],
+    ['commit','检查是否重复，保存本次变更以及成功回执。'],
+    ['db','账本按两项保存。断线重连后，仍能查到同一份结果。']
+  ],
+  edit:[
+    ['ui','刚记完一碗 400 克的面。上传餐后照，说“还有这些没吃”。'],
+    ['task','找回刚才那条记录，绑定菜名、日期和餐次，不让用户重新填。'],
+    ['context','带上原记录和本次餐后照。普通追问优先使用之前的解析文字。'],
+    ['tool','若要对比原图，只申请相关照片。用户拒绝或照片过期时不传图。'],
+    ['model','假设模型估计剩下 100 克可食部分。这是估算，仍可手动修改。'],
+    ['domain','按原记录计算 400 − 100 = 300 克。若改口说剩 80 克，就改为 400 − 80 = 320 克。'],
+    ['preview','展示当前的修改预览。直接点确认即可，旧版本的确认按钮会失效。'],
+    ['commit','再核对原记录。若已被别的设备修改，停止写入并提示更新。'],
+    ['checkpoint','即使确认后断网，也可以查回成功回执，避免重复扣减。']
+  ],
+  read:[
+    ['ui','提问“为什么今天有 7,087.3 毫克钠？”这一问只需要查账。'],
+    ['app','确定是哪一天，按当前账号取出那天的记录。'],
+    ['db','只读当天项目的钠含量、份量和数据来源。已有完整记录时，无需再问模型。'],
+    ['domain','按已登记的每项数值求和。示例中，方便面含钠 3,769.8 毫克，其他项目合计 3,317.5 毫克。'],
+    ['check','检查记录里哪些是标签值、哪些是估算。缺失项标为未知，已知部分单独小计。'],
+    ['ui','方便面占记录总量的 53.2%。如果调料用量或喝汤量未知，记录值仍不能当作实测摄入量。']
+  ],
+  recover:[
+    ['preview','面条原记 400 克，你看过 300 克的预览，点下确认。'],
+    ['api','请求带着账号、这次操作的编号和刚才看到的预览版本。'],
+    ['commit','系统检查记录有没有变化，再把账本修改和成功回执放在同一笔事务里。'],
+    ['db','服务器已经保存了 300 克和回执。就在返回时，手机断网了。'],
+    ['ui','手机没有收到结果。此时页面还不知道修改是否成功。'],
+    ['checkpoint','重连后，拿原来的操作编号查回执。能查到成功记录，就直接把结果还给手机。'],
+    ['ui','页面显示已改为 300 克。同一个确认请求即使重发，也不会再减掉 100 克。']
+  ]
+};
+const terms=[
+ ['Agent 和 Harness','Agent 根据目标选择下一步，Harness 管理上下文、可用工具、执行过程和权限。','core'],
+ ['前端、后端和 API','前端显示界面，后端处理请求。API 规定双方传哪些信息、按什么格式返回。','api'],
+ ['任务、轮次和版本','任务是要办的事，一次交流是一轮，版本表示这件事目前更新到了哪一步。','task'],
+ ['上下文与 Token','模型一次能读的材料有限。Token 是计算长度的单位，一段文字通常会拆成多个单位。','context'],
+ ['串行、并行和 DAG','依次完成叫串行，可以同时完成叫并行。DAG 用不成环的箭头表示先后依赖。','plan'],
+ ['领域包与适配器','领域包定义业务规则，适配器连接具体的模型、文件和数据库。','domain'],
+ ['提案与回执','提案告诉你准备怎么改。回执记录实际上有没有改成功。','preview'],
+ ['事务与幂等','事务保证一组操作一起成功或一起撤销。幂等保证同一操作重发也只生效一次。','commit'],
+ ['检查点与重试','检查点标记已完成的步骤。重试前先检查这步是否已做完，结果不明的付费请求不会自动重发。','checkpoint'],
+ ['模型调用和额度','一句话可能先拆成几项，再分别估算。一轮内有多次模型调用也只占一次额度。能直接换算、没有调用模型时不扣额度。','model'],
+ ['日志、追踪与回放','日志记录发生了什么。追踪用同一个编号串起各个步骤。测试时可用合成案例重现一条路径。','logs'],
+ ['隔离测试与灰度','隔离测试在独立环境中进行。灰度从小范围账号开始，验证稳定后再逐步扩大。','logs']
+];
+const deployment={
+  client:['用户端 · 浏览器或移动端','你看到的输入框、待确认卡片和历史账本都在这里。重连时，界面会先询问服务器上一次操作的结果。'],
+  tunnel:['公网入口 · 让外部设备访问网站','隧道把公开网址上的请求送到网页服务。设备只要访问一个网址，数据库和应用服务都不用单独暴露在公网。'],
+  web:['网页服务 · 分发页面、转交请求','Next.js 把页面发给浏览器。浏览器访问同一网址下的 /api/ 时，它再把请求交给这台服务器上的 Python 程序。'],
+  service:['应用服务 · 大部分方框都在这里','接入层、应用层、Harness、食迹规则和写入服务都在同一个 Python 服务里。代码按职责分开，部署在一起。这种组织方式叫模块化单体。'],
+  store:['本地数据库 · 保存事实和执行进度','SQLite 把数据存在服务器的文件中。旧版和新版共用同一份账本。新版另外记录任务、提案和回执，便于中断后找回结果。'],
+  outside:['外部模型 · 只在需要时参与','Python 程序按需发出一次或多次请求。模型能读到本轮提供的材料，不能直接访问数据库。查已有记录里的钠含量可以完全由程序算出来。']
+};
+function showHost(key){
+  const [title,description]=deployment[key];
+  $('#hostTitle').textContent=title;
+  $('#hostDetail').textContent=description;
+  $$('[data-host]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.host===key)));
+}
+for(const b of $$('[data-host]')){
+  const explain=()=>showHost(b.dataset.host);
+  b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')explain()});
+  b.addEventListener('focus',explain);
+  b.addEventListener('click',explain);
+}
+showHost('service');
+const lanes={'#topLane':['ui','api','app'],'.inside':['task','context','plan','tool','check','checkpoint'],'.stack':['domain','model','logs'],'#bottomLane':['preview','commit','db']};
+for(const [lane,ids] of Object.entries(lanes)){
+  for(const key of ids){
+    const [title,sub,,sym,color]=info[key];
+    $(lane).insertAdjacentHTML('beforeend','<button class="n '+color+'" data-id="'+key+'" aria-controls="reader"><i>'+icon(sym)+'</i><span><strong>'+title+'</strong><small>'+sub+'</small></span><span class="pinIcon">'+icon('pin',13)+'</span></button>');
+  }
+}
+$('.boxTitle').innerHTML=icon('cpu',23)+'<strong>Agent Harness</strong><small>智能体运行框架</small><span>'+icon('info',15)+'<b>通用内核</b></span>';
+$('#hostButton').insertAdjacentHTML('afterbegin',icon('layers',16));$('#gloss').insertAdjacentHTML('afterbegin',icon('book',16));$('#print').insertAdjacentHTML('afterbegin',icon('print',16));
+$('#tipIcon').innerHTML=icon('info',17);
+for(const [name,description,id] of terms){
+  $('#terms section').insertAdjacentHTML('beforeend','<div><button class="chip" data-link="'+id+'"><b>'+name+' ↗</b></button><p>'+description+'</p></div>');
+}
+const mobile=matchMedia('(max-width: 860px)'), reduce=matchMedia('(prefers-reduced-motion:reduce)');
+let selected='core',locked=false,scene='home',index=0;
+function point(key,side,offset=.5){
+  const root=$('.map').getBoundingClientRect();
+  const box=(key==='core'?$('#runtime'):$('[data-id="'+key+'"]')).getBoundingClientRect();
+  return [box.left-root.left+box.width*({left:0,right:1}[side]??offset),box.top-root.top+box.height*({top:0,bottom:1}[side]??offset)];
+}
+function wires(){
+  const group=$('.wires g');
+  group.replaceChildren();
+  const connections=[['ui','api'],['api','app'],['app','core','down'],['core','domain','side'],['core','model','side'],['core','logs','side'],['core','preview','return'],['preview','commit'],['commit','db']];
+  function touches(k){return k===selected||(k==='core'&&lanes['.inside'].includes(selected))}
+  for(const [a,b,mode] of connections){
+    let [x,y]=point(a,'right'), [X,Y]=point(b,'left'),path;
+    if(mode==='down'){
+      [x,y]=point(a,'bottom');[X,Y]=point(b,'top',.74);
+      let h=(y+Y)/2;
+      path='M'+x+' '+(y+2)+' V'+(h-6)+' q0 6 -6 6 H'+(X+6)+' q-6 0 -6 6 V'+(Y-4);
+    }else if(mode==='return'){
+      [X,Y]=point(b,'top');y=point(a,'bottom')[1];
+      path='M'+X+' '+(y+2)+' V'+(Y-4);
+    }else{
+      if(mode==='side')y=Y;
+      path='M'+(x+1)+' '+y+' H'+(X-3);
+    }
+    const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+    p.setAttribute('d',path);p.setAttribute('class','route'+(mode==='side'?' alt':'')+((touches(a)||touches(b))&&selected!=='core'?' hot':''));
+    group.append(p);
+  }
+}
+function highlight(){
+  const flow=stories[scene];
+  $$('[data-id]').forEach(b=>{
+    const on=b.dataset.id===selected;
+    b.classList.toggle('sel',on);
+    b.classList.toggle('quiet',!!flow&&!flow.some(([k])=>k===b.dataset.id)&&b.dataset.id!=='core');
+    b.setAttribute('aria-pressed',on&&locked?'true':'false');
+  });
+  $('#pin').setAttribute('aria-pressed',String(locked));
+  $('#pin').innerHTML=icon('pin',15)+(locked?'取消固定':'固定讲解');
+  $('#hint').textContent=locked?'已固定 · Esc 解除':'悬停查看，点击固定';
+  requestAnimationFrame(wires);
+}
+function show(key,open=true){
+  selected=key;
+  const [title,,, ,tone,desc,sample,links,file,phase]=info[key],panel=$('#reader');
+  const current=stories[scene]?.[index], step=current&&current[0]===key;
+  panel.className=tone+(open?' shown':'');
+  document.body.classList.toggle('sheetOn',open&&mobile.matches);
+  $('#label').textContent=step?'第 '+(index+1)+' 步 · '+$('[data-tab="'+scene+'"]').textContent:'模块讲解';
+  $('.en').textContent=info[key][2];$('.detail h2').textContent=title;
+  $('#explain').textContent=desc;
+  $('#sample').textContent=step?current[1]:sample;
+  $('#eg').innerHTML=icon(step?'plan':'receipt',17)+(step?'这一步发生了什么':'拿食迹举个例子');
+  $('.more .flex').innerHTML=links.map(id=>'<button class="chip" data-link="'+id+'">'+info[id][0]+' ↗</button>').join('');
+  $('.status code').textContent=file;$('#phase').textContent=phases[phase];
+  panel.scrollTop=0;highlight();
+}
+function bring(key){
+  const node=$('[data-id="'+key+'"]'),r=node.getBoundingClientRect(),gap=mobile.matches?$('#reader').getBoundingClientRect().height:0;
+  if(r.top<8||r.bottom>innerHeight-gap-8){
+    const y=scrollY+(r.top+r.bottom)/2-(innerHeight-gap)/2;
+    scrollTo({top:Math.max(0,y),behavior:reduce.matches?'instant':'smooth'});
+  }
+}
+function unlock(){
+  locked=false;
+  if(mobile.matches){$('#reader').classList.remove('shown');document.body.classList.remove('sheetOn')}
+  highlight();
+}
+function go(tab,step=0){
+  scene=tab;index=step;locked=false;
+  $$('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
+  const route=stories[tab];
+  $('.walk').hidden=!route;$('.mobileNav').hidden=!route;
+  if(!route){
+    show('core',false);
+    if($('.tabs').getBoundingClientRect().top<0)scrollTo({top:0,behavior:reduce.matches?'instant':'smooth'});
+    return
+  }
+  $('#count').textContent=String(step+1).padStart(2,'0')+' / '+String(route.length).padStart(2,'0');
+  $('.progress').innerHTML=route.map((r,i)=>'<button data-index="'+i+'" class="'+(step===i?'now':i<step?'done':'')+'" aria-label="第 '+(i+1)+' 步，'+info[r[0]][0]+'"></button>').join('');
+  $('#story').textContent=route[step][1];
+  $$('.prev').forEach(b=>b.disabled=step===0);
+  $$('.next').forEach(b=>b.textContent=step===route.length-1?'回到全貌':'下一步');
+  show(route[step][0]);requestAnimationFrame(()=>bring(selected));
+}
+for(const node of $$('[data-id]')){
+  const key=node.dataset.id;
+  node.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!locked)show(key)});
+  node.addEventListener('focus',e=>{if(!locked&&node.matches(':focus-visible'))show(key)});
+  node.addEventListener('click',()=>{
+    if(locked&&key===selected){unlock();return}
+    locked=true;show(key);requestAnimationFrame(()=>bring(key));
+  });
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('button');if(!el)return;
+  if(el.dataset.link){
+    const key=el.dataset.link;locked=true;show(key);
+    requestAnimationFrame(()=>{bring(key);$('[data-id="'+key+'"]').focus({preventScroll:true})});
+  }
+  if(el.dataset.tab)go(el.dataset.tab);
+  if(el.dataset.index!==undefined)go(scene,Number(el.dataset.index));
+  if(el.matches('.next'))index===stories[scene].length-1?go('home'):go(scene,index+1);
+  if(el.matches('.prev')&&index>0)go(scene,index-1);
+  if(el.matches('#pin')){locked=!locked;highlight()}
+  if(el.matches('.close'))unlock();
+  if(el.matches('#gloss,#hostButton')){
+    unlock();
+    const target=$('#'+el.getAttribute('aria-controls'));
+    target.open=true;
+    target.querySelector('summary').focus({preventScroll:true});
+    target.scrollIntoView({block:'start',behavior:reduce.matches?'instant':'smooth'});
+  }
+  if(el.matches('#print'))window.print();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')unlock();
+  if(scene==='home'||e.target.closest('details')||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.key==='ArrowLeft'&&index>0)go(scene,index-1);
+  if(e.key==='ArrowRight'&&index<stories[scene].length-1)go(scene,index+1);
+});
+$$('details').forEach(d=>d.addEventListener('toggle',()=>{
+  if(d.open&&mobile.matches)unlock();
+  $('[aria-controls="'+d.id+'"]').setAttribute('aria-expanded',String(d.open));
+}));
+new ResizeObserver(wires).observe($('.map'));
+window.addEventListener('resize',wires);window.addEventListener('beforeprint',wires);window.addEventListener('afterprint',wires);
+mobile.addEventListener('change',()=>{unlock();wires()});
+show('core',false);
+</script>
+</body></html>
