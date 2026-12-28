@@ -2,6 +2,13 @@
 
 线上入口为 [operate.py](operate.py)，HTTP 路由集中在 [web/app.py](daybites/web/app.py)。Next.js 负责同源转发，API 仅监听回环地址。生产与本地账号、数据库分离。开发环境安装和启动见[根目录说明](../README.md)。
 
+## 注册与审批
+
+- `POST /api/applications` 接受昵称和说明。申请提交后只返回一次随机登录码，服务端保存摘要。待审申请不会创建账本。同一来源每小时最多提交 5 次，待审上限 200 条。拒绝后清空昵称和说明，状态在 7 天后随新申请清理。
+- `POST /api/session` 兼容登录码和旧邀请码。仅管理员可用 `GET /api/members` 查看申请与成员，用 `POST /api/members` 审批、改显示昵称、停用或恢复。修改成员时传当前 revision，冲突后刷新名单。
+- `applications` 保存申请，`membership` 保存账号来源、显示昵称和启用状态。原始账号名称保持稳定。生产启动时继续同步旧邀请码，跳过网页批准的账号。请保留服务端密钥，迁移前备份数据库。启用后回退到不识别成员状态的代码会丢失停用保护，须先限制访问。
+- [接口实现](daybites/web/registration.py) · [权限与重启测试](tests/test_registration.py)
+
 ## 任务框架与服务端确认
 
 [离线架构图](../docs/refactor/architecture.html) · [上线实现](../docs/refactor/IMPLEMENTATION.md) · [协议 JSON Schema](../contracts/runtime-v1.json)

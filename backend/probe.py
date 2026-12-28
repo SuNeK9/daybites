@@ -32,7 +32,7 @@ def cookie(name, code):
     )
 
 
-def check(base):
+def check(base, disabled=()):
     with httpx.Client(base_url=base, trust_env=False, timeout=30) as c:
         for _ in range(40):
             try:
@@ -45,7 +45,11 @@ def check(base):
         for name, code in invites().items():
             c.headers["cookie"] = cookie(name, code)
             info = c.get("/api/session").raise_for_status().json()["account"]
-            assert info["name"] == name
+            if name in disabled:
+                assert info is None
+                assert c.get("/api/ledger").status_code == 401
+                continue
+            assert info["id"] == "invite:" + name
             for path in (
                 "/api/ledger",
                 "/api/history?month=" + today()[:7],
@@ -224,6 +228,17 @@ if __name__ == "__main__":
     root = Path(sys.argv[1]).resolve()
     configure(root)
     if sys.argv[2] == "live":
-        check("http://127.0.0.1:3179")
+        import sqlite3
+        from contextlib import closing
+
+        path = root / "data/py-live/journal.sqlite3"
+        disabled = set()
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='membership'").fetchone():
+                disabled = {r[0] for r in db.execute(
+                    "SELECT name FROM profiles JOIN membership USING(owner) WHERE active=0"
+                )}
+                assert "本人" not in disabled
+        check("http://127.0.0.1:3179", disabled)
     else:
         staging(root, Path(sys.argv[2]).resolve())

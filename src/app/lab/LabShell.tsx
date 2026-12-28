@@ -22,6 +22,7 @@ import { offsetDay, type LedgerView } from "@/lib/journal";
 import { DishLibrary } from "./DishLibrary";
 import { FoodLibrary } from "@/components/settings/FoodLibrary";
 import { GoalEditor } from "./GoalEditor";
+import { Members } from "@/components/settings/Registration";
 import { Login } from "@/components/settings/Panels";
 import type { Action, Account, JournalApi } from "@/lib/contracts";
 import Chat from "./Chat";
@@ -298,7 +299,7 @@ function Settings({
               </div>
               {logoutOpen && <Sheet title="退出登录？" busy={busy} error={error} close={() => setLogoutOpen(false)}>
                 <div className="stack">
-                  <p>重新登录需要邀请码。未确认的草稿不会保留。</p>
+                  <p>重新登录需要登录码或原邀请码。未确认的草稿不会保留。</p>
                   <div className="row equal">
                     <button type="button" className="secondary" onClick={() => setLogoutOpen(false)}>取消</button>
                     <button type="button" className="danger" onClick={() => run(async () => {
@@ -313,6 +314,7 @@ function Settings({
               ) : (
                 <Usage quota={quota ?? account.quota} />
               )}
+              {account.id==="invite:本人" && <Members />}
               {account.id==="invite:本人" && <a className="secondary" href="/dataset">管理记餐数据集</a>}
               <details className="account-panel goal-options" ref={goalsPanel}>
                 <summary>每日目标</summary>

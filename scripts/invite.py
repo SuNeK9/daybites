@@ -282,6 +282,7 @@ def deletion_plan(db, config, codes, username):
         "legacy_undo",
         "legacy_feedback",
         *(table_name(t) for t in TABLES),
+        "membership",
         "profiles",
         "accounts",
     )

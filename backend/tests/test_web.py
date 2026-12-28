@@ -96,6 +96,9 @@ def save(*foods, **kwargs):
 def test_routes(web):
     c, _, _, _ = web
     expected = {
+        ("/api/applications", "POST"),
+        ("/api/members", "GET"),
+        ("/api/members", "POST"),
         ("/api/analyze", "GET"),
         ("/api/analyze", "POST"),
         ("/api/android", "GET"),

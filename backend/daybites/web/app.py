@@ -80,6 +80,9 @@ def create_app(store=None, model_factory=None, *, runtime_config=None):
         title="DayBites · Python API", docs_url=None, redoc_url=None, openapi_url=None
     )
     voice.register(app, store, token)
+    from . import registration
+
+    registration.register(app, store, token)
     jobs = {}
     if model_factory is None and os.getenv("DAYBITES_PY_LIVE") == "1":
 
@@ -186,8 +189,10 @@ def create_app(store=None, model_factory=None, *, runtime_config=None):
                 (login_hash(code),),
             ).fetchone()
             if not user:
+                registration.check_status(db, login_hash(code))
                 db.execute("INSERT INTO attempts VALUES(?)", (time.time(),))
-                return JSONResponse({"error": "邀请码无效"}, 401)
+                return JSONResponse({"error": "登录码或邀请码无效"}, 401)
+            registration.check_active(db, user["owner"])
             value = session(db, user["owner"], lifetime=2592000)["token"]
             response.set_cookie(
                 COOKIE,

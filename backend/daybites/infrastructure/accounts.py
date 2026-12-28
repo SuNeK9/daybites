@@ -1,4 +1,4 @@
-"""Web profiles are provisioned offline. No public signup or production paths."""
+"""Web profiles, authentication and per-account usage."""
 
 import secrets
 import time
@@ -42,6 +42,13 @@ CREATE TRIGGER IF NOT EXISTS remove_images AFTER DELETE ON contributions BEGIN
  DELETE FROM sample_images WHERE owner=OLD.owner AND batch=OLD.id;
 END;
 CREATE TABLE IF NOT EXISTS bonus(owner TEXT,day TEXT,extra INTEGER,PRIMARY KEY(owner,day));
+CREATE TABLE IF NOT EXISTS applications(
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL, credential TEXT UNIQUE NOT NULL,
+ created INTEGER NOT NULL, rejected INTEGER, source TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS membership(
+ owner TEXT PRIMARY KEY REFERENCES accounts ON DELETE CASCADE,
+ registered INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+ alias TEXT, revision INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS attempts(at INTEGER);
 COMMIT;
 """
@@ -127,14 +134,14 @@ def identity(db, token, required=True):
     name = signed_name(token)
     if name:
         row = db.execute(
-            "SELECT p.*,a.epoch,a.wording FROM profiles p JOIN accounts a USING(owner) WHERE name=?",
+            "SELECT p.*,a.epoch,a.wording FROM profiles p JOIN accounts a USING(owner) WHERE name=? AND owner NOT IN (SELECT owner FROM membership WHERE active=0)",
             (name,),
         ).fetchone()
         require(row or not required, "请先登录", 401)
         return row
     row = db.execute(
         """SELECT p.*,a.epoch,a.wording FROM sessions s JOIN profiles p USING(owner) JOIN accounts a USING(owner)
-    WHERE digest=? AND expires>?""",
+    WHERE digest=? AND expires>? AND s.owner NOT IN (SELECT owner FROM membership WHERE active=0)""",
         (digest(token), int(time.time())),
     ).fetchone()
     require(row or not required, "请先登录", 401)
@@ -178,6 +185,7 @@ def web_totals(db, owner):
 def info(db, p):
     if not p:
         return {"account": None}
+    alias = db.execute("SELECT alias FROM membership WHERE owner=?", (p["owner"],)).fetchone()
     stats = {"self": web_totals(db, p["owner"]), "since": None}
     started = db.execute(
         "SELECT started FROM usage_baseline WHERE owner=?", (p["owner"],)
@@ -210,7 +218,7 @@ def info(db, p):
     return {
         "account": {
             "id": "invite:" + p["name"],
-            "name": p["name"],
+            "name": (alias and alias[0]) or p["name"],
             "local": False,
             "quota": {**quota(db, p), "tokens": stats},
         }

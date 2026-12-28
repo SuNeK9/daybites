@@ -1,0 +1,13 @@
+.entry, .code {
+  padding: 14px;
+  border: 1px solid #dbcfae;
+  border-radius: 16px;
+  background: #fffaf0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.entry { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.entry p { white-space: pre-wrap; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.line button { width: auto; }
+.code { user-select: all; font-size: 17px; }

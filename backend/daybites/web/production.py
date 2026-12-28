@@ -6,7 +6,7 @@ from pathlib import Path
 from ..database import Sandbox
 from ..infrastructure.exports import publish, test_usage
 from .compat import invites, login_hash
-from .storage import provision
+from .storage import provision, setup
 
 
 def configure(root):
@@ -34,6 +34,7 @@ def configure(root):
 
 
 def profiles(store):
+    setup(store)
     codes = invites()
     with store.connection() as db:
         names = {r[0] for r in db.execute("select name from profiles")}
@@ -41,7 +42,7 @@ def profiles(store):
         provision(store, name)
     with store.transaction() as db:
         for owner, name, old in db.execute(
-            "select owner,name,login_hash from profiles join accounts using(owner)"
+            "select owner,name,login_hash from profiles join accounts using(owner) WHERE owner NOT IN (SELECT owner FROM membership WHERE registered=1)"
         ).fetchall():
             new = login_hash(codes[name]) if name in codes else "disabled:" + owner
             if new != old:
