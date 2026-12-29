@@ -8,6 +8,12 @@ from typing import Literal, TypedDict
 from ..context import MEALS
 
 # These identify explicit constraints or shortcuts. A missing verb is not a veto.
+MEAL_IDS = {label: key for key, label in MEALS.items()}
+MEAL_LABEL = "|".join(MEAL_IDS)
+# A negated assignment like 别算晚餐 is specific to a meal, not a food or amount.
+ASSIGN_MEAL = (
+    rf"(?:归[到入]?|算[作是到]?|记[作到为]|当作|计入|放到|转到)(?={MEAL_LABEL})"
+)
 HYPOTHESIS = re.compile(
     "假如|如果|假设|要是|试算|模拟|仅供参考|打个比方|举个例|会怎样|会怎么样|"
     "差多少|有什么影响|的影响|合适吗|对吗|建议|怎么吃|能不能吃|可不可以吃|"
@@ -16,7 +22,7 @@ HYPOTHESIS = re.compile(
 VETO = re.compile(
     "(?:先不|暂不|别|不要|不用|无需|不想|不需要|不许|(?<!能)不能|禁止|不准|不必|不)"
     "(?:再|真的|实际|直接|帮我|给我|去|做任何|对[^，。]{0,12}进行){0,2}"
-    "(?:改|动|删|记账|记入|记下|入账|更新|调整|修改|变更|更正|提交|操作|保存|移除|换成|挪|移到|写入|添加|新增|录入|扣)"
+    rf"(?:改|动|删|记账|记入|记下|入账|更新|调整|修改|变更|更正|提交|操作|保存|移除|换成|挪|移到|写入|添加|新增|录入|扣|{ASSIGN_MEAL})"
     "|先别|先不做|别碰|只(?:是想|想|要)?(?:问|看|知道|算|了解|比较|估算|咨询|讨论)|仅(?:问|需回答|计算|估算)|暂时不|取消(?:修改|操作)|保持原样"
 )
 CANCEL = re.compile(
@@ -28,6 +34,13 @@ READ = re.compile(
     "饮食总结|总结今天|总结这周|周报|营养分析|饮食搭配|怎么选|有多重|可以吃|还能吃|"
     "能否吃|是否合理|有没有记录|查[一看]|回顾|列出|帮我分析|看我今[天日]的数据|"
     "热量汇总|总热量|高不高|算不算多"
+)
+# A question word asks for missing information. A question mark on its own
+# is also common on polite edits and on answers to a clarification.
+INTERROGATIVE = re.compile(r"(?:什么|哪[些一几种个天顿餐]|为[何啥]|谁).*\?$")
+COUNT_QUESTION = re.compile(
+    r"(?<![十百千万这那前后近第有每\d])几(?:顿|餐|样|种|道|次|份|个|笔|克|毫升)"
+    r"(?:(?:了|呢|啊|呀)?|.*\?)$"
 )
 CORRECTION = re.compile(
     "更正|纠正|改错|修改|改成|改到|改为|调整|调到|减到|加到|换成|替换|挪到|移到|"
@@ -88,6 +101,17 @@ def excluded_meal(text):
     return None
 
 
+def information_question(text):
+    if READ.search(text):
+        return True
+    if CORRECTION.search(text):
+        return False
+    if re.search("请问|帮我看看|怎么看|评价一下|分析一下", text):
+        return True
+    # “吃了几个草莓” is a report. “吃了几个？” is a count request.
+    return bool(COUNT_QUESTION.search(text) or INTERROGATIVE.search(text))
+
+
 def restriction(fields, *, query=False):
     if query or fields.get("consult") == "1":
         return "readonly"
@@ -98,14 +122,11 @@ def restriction(fields, *, query=False):
             continue
         if HYPOTHESIS.search(text):
             return "hypothetical"
-        if VETO.search(text) or re.search(
+        if VETO.search(meal_text(text)) or re.search(
             "别记了|不记了|不记录|不要记录|仅供|不要把|不要将|别把|不要做|先不用", text
         ):
             return "declined"
-        if READ.search(text) or (
-            re.search("请问|帮我看看|怎么看|评价一下|分析一下", text)
-            and not CORRECTION.search(text)
-        ):
+        if information_question(text):
             return "question"
     return None
 
@@ -261,16 +282,36 @@ def abbreviated(name, text):
     return any(stem[:n] + "那个菜" in text for n in range(2, min(len(stem), 12)))
 
 
+def source_scope(text):
+    source = DESTINATION.split(text, 1)[0]
+    return source, {key for key, label in MEALS.items() if label in source}
+
+
 def source_meals(text):
-    source = DESTINATION.split(meal_text(text), 1)[0]
-    return {key for key, label in MEALS.items() if label in source}
+    return source_scope(meal_text(text))[1]
+
+
+def named_transfer(rows, text):
+    """A unique food followed by a single meal can prove just that move.
+
+    A label before the name may instead identify the source. Do not infer an
+    action here: the caller must match the full before/after pair exactly.
+    """
+    text = meal_text(text)
+    parts = re.split(rf"({MEAL_LABEL})", text)
+    if len(parts) != 3 or re.search("不|没|别|勿|禁止", text):
+        return None
+    names = [r for r in rows if compact(r["name"]) in text]
+    if len(names) != 1 or compact(names[0]["name"]) not in parts[0]:
+        return None
+    row = names[0]
+    return row, {**row, "meal": MEAL_IDS[parts[1]]}
 
 
 def matched(rows, text):
     """Match against the source, never a destination meal in a move request."""
     text = meal_text(text)
-    source = DESTINATION.split(text, 1)[0]
-    labels = source_meals(text)
+    source, labels = source_scope(text)
     selected = [r for r in rows if not labels or r["meal"] in labels]
     named = [r for r in selected if compact(r["name"]) in text]
     if not named:

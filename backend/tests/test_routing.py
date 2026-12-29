@@ -116,6 +116,106 @@ def test_new_meal_with_existing_records(menu):
     assert len(c.get(LEDGER).json()["entries"]) == 2
 
 
+@pytest.mark.parametrize(
+    ("text", "meal"),
+    [
+        ("米饭归早饭吧，我上班路上就吃完了。", "breakfast"),
+        ("米饭这笔算晚餐", "dinner"),
+        ("把米饭记作夜宵", "snack"),
+        ("米饭那条，晚饭那栏才对", "dinner"),
+        ("米饭在早饭那一格才合理", "breakfast"),
+    ],
+)
+def test_meal_named_as_destination_does_not_filter_out_the_source(menu, text, meal):
+    c, _, _, q, _, _ = menu
+    q.append([answer([], "revise", rows=[1], revision={"op": "move", "meal": meal})])
+    task = send(c, text)
+    (change,) = display(task)["rows"]
+    assert change["before"]["meal"] == "lunch"
+    assert change["after"]["meal"] == meal
+    assert_confirmed(c, task)
+    assert [x["meal"] for x in c.get(LEDGER).json()["entries"]] == [meal, "lunch"]
+
+
+@pytest.mark.parametrize(
+    ("text", "action"),
+    [
+        ("早饭那份米饭归晚餐", "move"),
+        ("去掉早饭里的米饭", "delete"),
+        ("米饭不要归晚饭", "move"),
+        ("米饭别算晚餐", "move"),
+        ("米饭别放晚餐那一栏", "move"),
+        ("米饭那条，早餐那栏才对", "move"),
+        ("米饭那条，晚饭那栏才对", "delete"),
+        ("米饭那条，晚饭那栏才对", "grams"),
+    ],
+)
+def test_wrong_source_or_negated_assignment_has_no_preview(menu, text, action):
+    c, _, _, q, _, _ = menu
+    q.append([correction(action)])
+    task = send(c, text)
+    assert not task["result"].get("proposal")
+    assert len(c.get(LEDGER).json()["entries"]) == 2
+
+
+def test_destination_alone_does_not_choose_between_two_servings(menu):
+    c, _, _, q, _, _ = menu
+    c.post(LEDGER, json=save(item(amount=150))).raise_for_status()
+    q.append([correction("move")])
+    assert not send(c, "米饭那条，晚饭那栏才对")["result"].get("proposal")
+
+
+def test_destination_does_not_justify_a_second_change_in_the_same_tool_call(menu):
+    c, _, _, q, _, _ = menu
+    change = {"day": DAY, "row": 1, "toMeal": "dinner", "grams": 80}
+    q.append(
+        [
+            call("get_records", {"day": DAY}),
+            call("propose_changes", {"changes": [change]}),
+            answer([], "keep"),
+        ]
+    )
+    assert not send(c, "米饭那条，晚饭那栏才对")["result"].get("proposal")
+    assert c.get(LEDGER).json()["entries"][0]["amount"] == 100
+
+
+@pytest.mark.parametrize(
+    ("message", "choosing"),
+    [
+        ("顺便问一句，我今天吃了几样东西？", True),
+        ("午饭都有哪几种食物？", False),
+        ("今天一共吃了几顿", False),
+    ],
+)
+def test_information_question_does_not_answer_an_open_choice(menu, message, choosing):
+    c, _, _, q, _, _ = menu
+    if choosing:
+        c.post(LEDGER, json=save(item(amount=150))).raise_for_status()
+    else:
+        q.append([correction()])
+    parent = send(c, "午餐米饭调到80克")
+    q.append([answer([], "keep", reply="我看了今天已经入账的记录。")])
+    aside = send(c, message, parent)
+    assert aside["taskId"] != parent["taskId"]
+    assert display(aside)["preserveTask"] and aside["result"]["kind"] == "answer"
+    if choosing:
+        follow = send(c, "150克那份", parent)
+        assert amount(follow) == 80
+    else:
+        text = "在刚才那个数上再减15克"
+        q.append([grams_response(65, text)])
+        follow = send(c, text, parent)
+        assert amount(follow) == 65
+    assert c.get(LEDGER).json()["entries"][0]["amount"] == 100
+
+
+@pytest.mark.parametrize("text", ["我刚吃了几个草莓", "刚才吃的草莓，十几克"])
+def test_indefinite_count_is_not_a_question(menu, text):
+    c, _, _, q, _, _ = menu
+    q.append([answer([{**FOOD, "name": "草莓", "amount": 15}])])
+    assert display(send(c, text))["operation"] == "save"
+
+
 def test_follow_after_aside(menu):
     c, _, _, q, _, _ = menu
     # Even a plausible clarification may carry an impossible draft/ledger

@@ -24,6 +24,7 @@ from .utterance import (
     item_quantity,
     matched,
     meal_text,
+    named_transfer,
     referenced_days,
     restriction,
     separate_meal,
@@ -76,6 +77,7 @@ class Route:
     draft: bool
     linked: bool
     consult_hint: bool
+    transfer: tuple[dict, dict] | None = None
     date_conflict: bool = False
     scope_meal: str | None = None
     bound: dict | None = None
@@ -92,13 +94,15 @@ class Route:
         scoped = excluded_meal(raw)
         text = scoped or raw
         days = referenced_days(text, req.windowDay) or [req.day]
-        candidates = matched(records(state, days[0]), text)
+        rows = records(state, days[0])
+        candidates = matched(rows, text)
         stats = execution.context_stats
         stats["candidates"] = min(2, len(candidates))
         return cls(
             text=text,
             days=days,
             candidates=candidates,
+            transfer=None if candidates else named_transfer(rows, text),
             stats=stats,
             restriction=restriction(fields, query=execution.task.kind == "query"),
             new_meal=req.newMeal or separate_meal(text),
@@ -231,7 +235,7 @@ class Route:
             return self.reject("ambiguous_target")
         for change in changes:
             old, new = change["before"], change["after"]
-            problem = self.target_error(old, intent) or self.operation_error(
+            problem = self.target_error(old, new, intent) or self.operation_error(
                 old,
                 new,
                 replacement=bool(preview.get("replacement")),
@@ -252,7 +256,7 @@ class Route:
             re.search("都|全部|整餐|整顿|各|所有|两份|这两", self.text)
         )
 
-    def target_error(self, old, intent):
+    def target_error(self, old, new, intent):
         if self.scope_meal and MEALS[old["meal"]] != self.scope_meal:
             return "wrong_target"
         if self.candidates and old not in self.candidates:
@@ -261,8 +265,10 @@ class Route:
             return None
         if old["day"] != self.days[0].isoformat():
             return "wrong_day"
-        if not self.candidates and not re.search(
-            rf"第{old['row']}[项行份个]", self.text
+        if (
+            not self.candidates
+            and self.transfer != (old, new)
+            and not re.search(rf"第{old['row']}[项行份个]", self.text)
         ):
             return "unresolved_target"
         if self.text.endswith("?") and not (
