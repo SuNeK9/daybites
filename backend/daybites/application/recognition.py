@@ -1,16 +1,21 @@
 import asyncio
 import json
 import os
-import re
 from contextlib import nullcontext
+from dataclasses import dataclass, field
 from datetime import date
 
 from pydantic import Field
 
-from ..agent.continuity import reference, relocate, resolve, stable_rows
+from ..agent import legacy_followup
+from ..agent.clarification import remember_question
+from ..agent.continuity import Continuation, reference, relocate
+from ..agent.dialogue import Dialogue
 from ..agent.evidence import indexed, metadata, observed, project
 from ..agent.legacy_followup import FAILED, continue_edit, is_reply, keep, retry_edit
 from ..agent.meal_plan import packaged_meal, parallel_meal
+from ..agent.routing import Route
+from ..agent.utterance import restriction
 from ..bill import repeat_share
 from ..context import MEALS, encode, summary
 from ..database import meter
@@ -39,9 +44,11 @@ from ..infrastructure.photo_lookup import (
     read_images,
     review_group,
 )
+from ..infrastructure.provider import Execution
 from ..infrastructure.session import snapshot_for
+from ..infrastructure.tool_session import ToolSession
 from ..prompts import PROMPTS
-from ..schema import Draft, Request, Turn
+from ..schema import Draft, Request, Snapshot, Turn
 
 
 class LegacyRequest(Request):
@@ -205,8 +212,6 @@ def describe_change(old, new):
 
 
 def describe(e):
-    from ..context import MEALS
-
     amount = f"{e['amount']:g}" if e["amount"] else ""
     return f"{e['day']} {MEALS[e['meal']]} {e['name']} {amount}{e['unit']}"
 
@@ -256,6 +261,481 @@ class Metered:
         return resp
 
 
+def meal_request(submission, state):
+    """Normalize both API generations before resolving any continuation."""
+    form, day, window, mode = (
+        submission.form,
+        submission.day,
+        submission.window,
+        submission.mode,
+    )
+    text = form.get("text", "").strip()
+    draft = [
+        Draft.model_validate({k: v for k, v in f.items() if k in Draft.model_fields})
+        for f in json.loads(form.get("draft", "[]"))
+    ]
+    schema = LegacyRequest if mode in ("trial", "record", "amend") else Request
+    recent = json.loads(form.get("recent", "[]"))
+    require(isinstance(recent, list))
+    for turn in recent:
+        require(isinstance(turn, dict))
+        # /api/chat-day adds a display count, not part of model context.
+        turn.pop("photoCount", None)
+    req = schema(
+        text=text,
+        day=day,
+        windowDay=window,
+        draft=draft,
+        photos=submission.images,
+        localTime=form.get("localTime"),
+        recent=recent,
+        draftDay=form.get("draftDay") or None,
+        draftMeal=form.get("draftMeal"),
+        newMeal=form.get("newMeal") == "1",
+        pendingEdit=form.get("pendingEdit"),
+    )
+    if mode in ("trial", "record", "amend"):
+        conversation = json.loads(form.get("conversation", "[]"))
+        require(len(conversation) <= 3)
+        req.recent = [
+            Turn(day=window, ask=t["input"], answer=t["reply"]) for t in conversation
+        ]
+        if mode == "amend":
+            req.draft = [
+                Draft.model_validate(
+                    {k: v for k, v in item.items() if k in Draft.model_fields}
+                )
+                for item in recorded(state, day)
+                if item["meal"] == form["meal"]
+            ][:20]
+
+    return req
+
+
+def photo_context(turns, key):
+    """V1 has no evidence index. Retain its original lookup boundary."""
+    caption = ""
+    receipt = ""
+    for i, turn in enumerate(turns):
+        if turn.id != key:
+            continue
+        caption = turn.ask
+        for later in turns[i + 1 :]:
+            if later.answer.startswith("已记入 "):
+                receipt = later.answer
+                break
+            if "张照片" in later.ask or "放弃草稿" in later.answer:
+                break
+        break
+
+    return {"原图说明": caption, "随后入账回执": receipt}
+
+
+def legacy_lookup(store, token, db, owner, window, req, ctx):
+    text = req.text
+    turns = list(ctx.saved)
+    seen = {t.id for t in turns}
+    turns.extend(t for t in req.recent if t.id not in seen)
+    groups = photo_index(db, owner, window, turns)
+    if groups:
+        question = text
+        if is_reply(text) and turns and turns[-1].day == req.windowDay:
+            question = f"上一轮回复（仅作参考）{turns[-1].answer[:500]}。本次用户回答「{text}」。"
+        return PhotoLookup(store, token, owner, window, groups, question)
+
+    return None
+
+
+async def official_foods(foods, form):
+    for f in foods:
+        count = f.pop("officialCount", None)
+        if (
+            count
+            and count <= 20
+            and not f.get("differentRecipe")
+            and form.get("noWeb") != "true"
+            and os.getenv("DAYBITES_PY_OFFICIAL") == "1"
+        ):
+            try:
+                async with asyncio.timeout(4):
+                    ref = await official(f["name"])
+            except TimeoutError:
+                ref = None
+            if ref:
+                f.update(
+                    **ref,
+                    unit="个",
+                    amount=count,
+                    nutrition=convert(ref["basis"], count, "个"),
+                    note=ref["official"]["explanation"],
+                )
+
+
+@dataclass(kw_only=True, repr=False)
+class MealRecognition:
+    """Prepare in a short read transaction. Model calls happen after it closes."""
+
+    req: Request
+    ctx: Snapshot
+    state: dict
+    execution: Execution | None
+    mode: str
+    form: dict
+    retry: str | None
+    retry_images: list[str]
+    link: Continuation = field(default_factory=Continuation)
+    lookup: PhotoLookup | None = None
+    bound_replacement: dict | None = None
+    expected_row: int | None = None
+
+    @property
+    def features(self):
+        return self.execution.features if self.execution else frozenset()
+
+    @property
+    def linked(self):
+        return self.mode == "meal" and "continuity" in self.features
+
+    @property
+    def scoped_media(self):
+        return self.mode == "meal" and "evidence" in self.features
+
+    @property
+    def route(self):
+        return self.execution.route if self.execution else None
+
+    @property
+    def has_image(self):
+        return bool(self.req.photos or self.retry)
+
+    @property
+    def legacy_replacement(self):
+        return (
+            self.linked
+            and not self.route
+            and not self.has_image
+            and not self.req.draft
+            and self.req.day == self.req.windowDay
+            and self.form.get("consult") != "1"
+            and self.execution.task.kind == "meal"
+        )
+
+    @property
+    def followup(self):
+        return (
+            self.mode == "meal"
+            and is_reply(self.req.text)
+            and (not self.has_image or self.scoped_media or retry_edit(self.req.text))
+        )
+
+    def project_media(self, db, owner, enabled):
+        req, ctx, ex = self.req, self.ctx, self.execution
+        window = req.windowDay.isoformat()
+        meta = metadata(db, owner, window)
+        if (
+            ctx.saved
+            and not self.has_image
+            and not req.newMeal
+            and not req.draft
+            and not ex.task.workspace
+            and req.day == req.windowDay
+        ):
+            previous = meta.get(ctx.saved[-1].id)
+            if previous and previous[1]["kind"] == "answer":
+                reply = repeat_share(req.text, previous[1], ex.scope.rt.clock())
+                if reply:
+                    ex.observations["bill"] = previous[1]["bill"]
+                    return adapt(keep(reply), self.state, window)
+        project(ctx, req, ex, meta, explicit=self.retry)
+        if not enabled or req.photos or req.newMeal:
+            require(not self.retry, "当前不支持复查旧图。", 403)
+            return None
+        groups = indexed(
+            db,
+            owner,
+            window,
+            ctx.saved,
+            meta,
+            task_id=ex.task.id,
+            text=req.text,
+            explicit=self.retry,
+            observations=ex.observations,
+        )
+        if self.retry:
+            require(self.retry in groups, "原照片已失效，可补发照片。", 404)
+        if groups:
+            self.lookup = MediaReview(ex, groups, req.text)
+        return None
+
+    def continue_task(self, refs):
+        ex, req = self.execution, self.req
+        if self.legacy_replacement:
+            self.req, self.bound_replacement = legacy_followup.replacement_target(
+                req, self.state, self.ctx, ex.task.workspace.get("replacementQuestion")
+            )
+        dialogue = Dialogue(
+            req=self.req,
+            ctx=self.ctx,
+            state=self.state,
+            workspace=ex.task.workspace,
+            prior=refs,
+            route=self.route,
+            has_image=self.has_image,
+        )
+        self.link = dialogue.resolve(
+            readonly=ex.task.kind == "query" or self.form.get("consult") == "1",
+            aside=ex.aside,
+        )
+        if self.link.result:
+            if self.route:
+                self.route.stats["path"] = self.link.path
+                ex.end_context = self.link.end_context
+                ex.resized_draft = self.link.path == "draft"
+            if self.link.waiting:
+                ex.context_stats["editClarifications"] = 1
+                ex.waiting.update(self.link.waiting)
+        return self.link.result
+
+    def local_result(self, db, user, photos):
+        ex, req = self.execution, self.req
+        window = req.windowDay.isoformat()
+        if self.linked:
+            refs = prior_refs(db, user["owner"], window, self.ctx.saved)
+            if result := self.continue_task(refs):
+                if photos:
+                    stage(db, user, self.form, result, photos, window, execution=ex)
+                day = (
+                    self.link.target["day"] if self.link.target else req.day.isoformat()
+                )
+                return adapt(result, self.state, day)
+        elif self.followup and not (self.retry and self.scoped_media):
+            self.req, result, self.expected_row = legacy_followup.photo_followup(
+                req, self.ctx, self.has_image
+            )
+            if result:
+                return adapt(result, self.state, window)
+        if self.mode != "meal" or self.has_image:
+            return None
+        if self.route and (self.route.suppress_new or self.route.linked):
+            return None
+        single = packaged_meal(
+            self.req, self.state["products"], optimized="portions" in self.features
+        )
+        if not single:
+            return None
+        if self.route:
+            self.route.stats["path"] = "library"
+        stage(db, user, self.form, single, photos, window, execution=ex)
+        return adapt(single, self.state, window)
+
+    async def review(self, model, span):
+        if not self.retry:
+            return None
+        if not self.scoped_media:
+            return await review_group(
+                model,
+                self.retry_images,
+                photo_context(self.ctx.saved, self.retry),
+                self.req.text,
+            )
+        with span("tool.review_photo"):
+            return await self.lookup.explicit(model, self.retry)
+
+    async def plan(self, model, span):
+        if (
+            self.mode != "meal"
+            or self.followup
+            or self.bound_replacement
+            or self.form.get("planMeal") != "1"
+            or (self.route and not self.route.may_plan)
+        ):
+            return None
+        if self.route:
+            self.route.stats.update(splitAttempt=1, path="split")
+        with span("plan"):
+            return await parallel_meal(
+                model,
+                self.req,
+                self.ctx,
+                self.state["products"],
+                execution=self.execution,
+            )
+
+    async def infer(self, model, span, review):
+        req, ex, ctx = self.req, self.execution, self.ctx
+        if not review and (planned := await self.plan(model, span)) is not None:
+            return planned
+        if self.route:
+            self.route.stats["path"] = "model"
+        bill_context = (
+            {}
+            if self.scoped_media and req.day == req.windowDay and not self.retry
+            else None
+        )
+        result = await Harness(model, span=span).run(
+            req,
+            ctx,
+            photo_review=review,
+            bill_context=bill_context,
+            tool_stats=ex.context_stats if ex else None,
+            photo_lookup=None if review else self.lookup,
+            correction_row=self.expected_row,
+            linked=self.linked,
+            trusted_target=self.link.target,
+            evidence=ex.projection if self.scoped_media else None,
+            route=self.route,
+            tool_factory=lambda allow: ToolSession(ex, ctx, req.windowDay, allow),
+        )
+        if bill_context:
+            ex.observations["bill"] = {**bill_context, "until": ex.task.expires}
+        return result
+
+    def finish(self, result):
+        if self.route:
+            remember_question(self.route, result, self.state, self.ctx, self.execution)
+            result.pop("missing", None)
+        elif self.legacy_replacement:
+            result = legacy_followup.finish_replacement(
+                self.req,
+                result,
+                self.state,
+                self.bound_replacement,
+                self.execution.waiting,
+            )
+        elif self.expected_row:
+            return legacy_followup.verify_followup(
+                result, self.expected_row, self.req.day.isoformat()
+            )
+        row = self.link.target
+        if row and result.get("action") == "keep" and not result.get("foods"):
+            self.execution.waiting["targets"] = [
+                reference(recorded(self.state, row["day"])[row["row"] - 1])
+            ]
+        return result
+
+
+@dataclass(frozen=True, repr=False)
+class Submission:
+    form: dict
+    photos: list[dict]
+    mode: str
+    day: str
+    window: str
+
+    @property
+    def images(self):
+        return [p["data"] for p in self.photos]
+
+    def local_answer(self, state, features):
+        text = self.form.get("text", "").strip()
+        can_summarize = (
+            self.form.get("draft") in (None, "", "[]")
+            or self.form.get("consult") == "1"
+        )
+        if "nutrition" in features and can_summarize:
+            return breakdown(text, self.day, state["entries"], MEALS) or shortcut(
+                text, state, self.day
+            )
+        return shortcut(text, state, self.day)
+
+
+def move_receipt(db, owner, state, ctx, submission, execution):
+    form, day, window = submission.form, submission.day, submission.window
+    photos = submission.photos
+    require(
+        execution
+        and "continuity" in execution.features
+        and execution.task.kind == "meal"
+        and not execution.task.workspace
+        and not photos
+        and not form.get("retryPhotoTurn")
+        and form.get("consult") != "1"
+        and ("routing" not in execution.features or not restriction(form))
+    )
+    result = relocate(
+        ctx,
+        state,
+        prior_refs(db, owner, window, ctx.saved),
+        receipt_id=form["moveReceipt"],
+        source=window,
+        destination=day,
+        text=form["text"].strip(),
+    )
+    return adapt(result, state, window)
+
+
+def prepare_meal(
+    db, user, store, token, submission: Submission, execution
+) -> MealRecognition | dict:
+    """Return a verified local answer or an isolated request for the model."""
+    form, photos, mode, window = (
+        submission.form,
+        submission.photos,
+        submission.mode,
+        submission.window,
+    )
+    text = form.get("text", "").strip()
+    owner = user["owner"]
+    state, ctx = snapshot_for(db, user, window)
+    features = execution.features if execution else frozenset()
+    routing = mode == "meal" and "routing" in features
+    if routing:
+        execution.context_stats.update(
+            routeVersion=1,
+            entry="turn",
+            relation=execution.relation,
+            attached=int(execution.relation != "fresh"),
+            hasDraft=int(form.get("draft", "[]") != "[]"),
+            hasImages=int(bool(photos)),
+            clientRouting=int(form.get("routingClient") == "1"),
+            path="shortcut",
+            restriction=restriction(form, query=execution.task.kind == "query")
+            or "none",
+            consultHint=int(form.get("consultHint") == "1"),
+        )
+
+    if form.get("moveReceipt"):
+        require(mode == "meal")
+        return move_receipt(db, owner, state, ctx, submission, execution)
+    scoped_media = mode == "meal" and "evidence" in features
+    review_enabled = execution is None or execution.media_allowed()
+    refused = declines_photos(text) or (
+        scoped_media and declines_photos(form.get("ask", ""))
+    )
+    retry = None if refused else form.get("retryPhotoTurn")
+    if retry:
+        require(review_enabled, "暂时无法复查原图，可继续使用照片解析文字。", 403)
+        require(mode == "meal" and not photos)
+        raw = [] if scoped_media else read_images(db, owner, window, retry)
+        require(scoped_media or raw, "原照片已失效，请重新上传。", 404)
+    else:
+        raw = []
+    if not photos and not retry and (local := submission.local_answer(state, features)):
+        return local
+    req = meal_request(submission, state)
+    if routing:
+        execution.route = Route.start(req, ctx, form, execution)
+    meal = MealRecognition(
+        req=req,
+        ctx=ctx,
+        state=state,
+        execution=execution,
+        mode=mode,
+        form=form,
+        retry=retry,
+        retry_images=raw,
+    )
+    enabled = review_enabled and not refused
+    if scoped_media:
+        if answer := meal.project_media(db, owner, enabled):
+            return answer
+    elif enabled and mode == "meal" and not req.photos and not raw and not req.newMeal:
+        meal.lookup = legacy_lookup(store, token, db, owner, window, req, ctx)
+    if answer := meal.local_result(db, user, photos):
+        return answer
+    return meal
+
+
 async def recognize(
     store, token, form, photos, factory, mode, emit=lambda _: None, *, execution=None
 ):
@@ -270,225 +750,13 @@ async def recognize(
         purge(db)
         user = identity(db, token)
         owner = user["owner"]
-        state, ctx = snapshot_for(db, user, window)
-        features = execution.features if execution else frozenset()
-        linked = mode == "meal" and "continuity" in features
-        link = None
-        review_enabled = execution is None or execution.media_allowed()
-        scoped_media = mode == "meal" and "evidence" in features
-        refused = declines_photos(text) or (
-            scoped_media and declines_photos(form.get("ask", ""))
-        )
-        if receipt_id := form.get("moveReceipt"):
-            require(
-                linked
-                and execution.task.kind == "meal"
-                and not execution.task.workspace
-                and not photos
-                and not form.get("retryPhotoTurn")
-                and form.get("consult") != "1"
-            )
-            result = relocate(
-                ctx,
-                state,
-                prior_refs(db, owner, window, ctx.saved),
-                receipt_id=receipt_id,
-                source=window,
-                destination=day,
-                text=text,
-            )
-            return adapt(result, state, window)
-        retry = None if refused else form.get("retryPhotoTurn")
-        lookup = None
-        if retry:
-            require(review_enabled, "暂时无法复查原图，可继续使用照片解析文字。", 403)
-            require(mode == "meal" and not photos)
-            raw = [] if scoped_media else read_images(db, owner, window, retry)
-            require(scoped_media or raw, "原照片已失效，请重新上传。", 404)
+        submission = Submission(form, photos, mode, day, window)
+        if mode == "label":
+            require(not form.get("retryPhotoTurn") and not form.get("moveReceipt"))
         else:
-            raw = [i["data"] for i in photos]
-        if mode != "label" and not raw and not retry:
-            if "nutrition" in features and (
-                not form.get("draft")
-                or form.get("draft") == "[]"
-                or form.get("consult") == "1"
-            ):
-                ranked = breakdown(text, day, state["entries"], MEALS)
-                if ranked:
-                    return ranked
-            local = shortcut(text, state, day)
-            if local:
-                return local
-        if mode != "label":
-            draft = [
-                Draft.model_validate(
-                    {k: v for k, v in f.items() if k in Draft.model_fields}
-                )
-                for f in json.loads(form.get("draft", "[]"))
-            ]
-            schema = LegacyRequest if mode in ("trial", "record", "amend") else Request
-            recent = json.loads(form.get("recent", "[]"))
-            require(isinstance(recent, list))
-            for turn in recent:
-                require(isinstance(turn, dict))
-                # /api/chat-day adds a display count, not part of model context.
-                turn.pop("photoCount", None)
-            req = schema(
-                text=text,
-                day=day,
-                windowDay=window,
-                draft=draft,
-                photos=[] if retry else raw,
-                localTime=form.get("localTime"),
-                recent=recent,
-                draftDay=form.get("draftDay") or None,
-                draftMeal=form.get("draftMeal"),
-                newMeal=form.get("newMeal") == "1",
-                pendingEdit=form.get("pendingEdit"),
-            )
-            if mode in ("trial", "record", "amend"):
-                conversation = json.loads(form.get("conversation", "[]"))
-                require(len(conversation) <= 3)
-                req.recent = [
-                    Turn(day=window, ask=t["input"], answer=t["reply"])
-                    for t in conversation
-                ]
-                if mode == "amend":
-                    req.draft = [
-                        Draft.model_validate(
-                            {k: v for k, v in item.items() if k in Draft.model_fields}
-                        )
-                        for item in recorded(state, day)
-                        if item["meal"] == form["meal"]
-                    ][:20]
-        if scoped_media:
-            meta = metadata(db, owner, window)
-            if (
-                ctx.saved
-                and not raw
-                and not retry
-                and not req.newMeal
-                and not draft
-                and not execution.task.workspace
-                and day == window
-            ):
-                previous = meta.get(ctx.saved[-1].id)
-                if previous and previous[1]["kind"] == "answer":
-                    reply = repeat_share(text, previous[1], execution.scope.rt.clock())
-                    if reply:
-                        execution.observations["bill"] = previous[1]["bill"]
-                        return adapt(keep(reply), state, day)
-            project(ctx, req, execution, meta, explicit=retry)
-            if review_enabled and not raw and not req.newMeal and not refused:
-                groups = indexed(
-                    db,
-                    owner,
-                    window,
-                    ctx.saved,
-                    meta,
-                    task_id=execution.task.id,
-                    text=text,
-                    explicit=retry,
-                    observations=execution.observations,
-                )
-                if retry:
-                    require(retry in groups, "原照片已失效，可补发照片。", 404)
-                if groups:
-                    lookup = MediaReview(execution, groups, text)
-            elif retry:
-                require(False, "当前不支持复查旧图。", 403)
-        bound_replacement = None
-        if linked:
-            pending = execution.task.workspace.get("replacementQuestion")
-            if (
-                pending
-                and not raw
-                and not retry
-                and not req.draft
-                and not req.newMeal
-                and day == window
-                and form.get("consult") != "1"
-                and execution.task.kind == "meal"
-                and re.fullmatch(
-                    r"(?:沿用原份量|按原量|原量|份量不变|不变|包含在内|包含在里面|额外加的|另外加的|(?:一共|总共|总量)?\d{1,5}(?:\.\d+)?(?:克|g))[。！!]*",
-                    text,
-                )
-            ):
-                _, bound_replacement = next(stable_rows([pending["ref"]], state, ctx))
-                req = req.model_copy(
-                    update={
-                        "text": f"修改{MEALS[bound_replacement['meal']]}的{bound_replacement['name']}，只替换当天第{bound_replacement['row']}行。原要求「{pending['instruction']}」，本次补充「{text}」。"
-                    }
-                )
-            link = resolve(
-                req,
-                ctx,
-                state,
-                execution.task.workspace,
-                prior_refs(db, owner, window, ctx.saved),
-                has_image=bool(raw or retry),
-                readonly=execution.task.kind == "query" or form.get("consult") == "1",
-            )
-            if link.result:
-                if link.waiting and link.waiting.get("amountChoice"):
-                    execution.context_stats["editClarifications"] = 1
-                execution.waiting.update(link.waiting or {})
-                if photos:
-                    stage(
-                        db, user, form, link.result, photos, window, execution=execution
-                    )
-                return adapt(
-                    link.result, state, link.target["day"] if link.target else day
-                )
-        if (
-            not scoped_media
-            and review_enabled
-            and mode == "meal"
-            and not raw
-            and not req.newMeal
-            and not refused
-        ):
-            turns = list(ctx.saved)
-            seen = {t.id for t in turns}
-            turns.extend(t for t in req.recent if t.id not in seen)
-            groups = photo_index(db, owner, window, turns)
-            if groups:
-                question = text
-                if is_reply(text) and turns and turns[-1].day == req.windowDay:
-                    question = f"上一轮回复（仅作参考）{turns[-1].answer[:500]}。本次用户回答「{text}」。"
-                lookup = PhotoLookup(store, token, owner, window, groups, question)
-        followup = mode == "meal" and is_reply(text) and (not raw or retry_edit(text))
-        expected_row = None
-        if followup and not linked and not (retry and scoped_media):
-            resolved, expected_row = continue_edit(
-                req.model_copy(update={"photos": []}), ctx
-            )
-            if resolved and not raw:
-                return adapt(resolved, state, window)
-            if raw and resolved and resolved.get("preview"):
-                # A new or explicitly referenced image can supersede the old estimate.
-                expected_row = resolved["preview"]["changes"][0]["before"]["row"]
-            if expected_row:
-                req = req.model_copy(
-                    update={
-                        "text": (
-                            f"用户原话「{text}」。请按上一轮讨论的方案调整当天已入账第{expected_row}行的摄入克数，直接生成修改预览。"
-                            "结合照片解析和剩余量估算，依据不足只问缺失信息。"
-                        )
-                    }
-                )
-        if (
-            mode == "meal"
-            and not raw
-            and not retry
-            and (
-                single := packaged_meal(
-                    req, state["products"], optimized="portions" in features
-                )
-            )
-        ):
-            stage(db, user, form, single, photos, window, execution=execution)
-            return adapt(single, state, window)
+            meal = prepare_meal(db, user, store, token, submission, execution)
+            if isinstance(meal, dict):
+                return meal
         require(factory, "当前未开启模型识别", 503)
         if execution is None:
             reserve(db, user)
@@ -500,168 +768,28 @@ async def recognize(
             async with asyncio.timeout(20):
                 msg = await model.generate(
                     "import",
-                    messages(PROMPTS["import"], {"text": text}, image_parts(raw)),
+                    messages(
+                        PROMPTS["import"],
+                        {"text": text},
+                        image_parts(submission.images),
+                    ),
                     [],
                     1800,
                 )
             return label(json.loads(msg.message.content))
-        review = None
-        if retry and scoped_media:
-            with span("tool.review_photo"):
-                review = await lookup.explicit(model, retry)
-            lookup = None
-        elif retry:
-            caption = ""
-            receipt = ""
-            for i, turn in enumerate(ctx.saved):
-                if turn.id != retry:
-                    continue
-                caption = turn.ask
-                for later in ctx.saved[i + 1 :]:
-                    if later.answer.startswith("已记入 "):
-                        receipt = later.answer
-                        break
-                    if "张照片" in later.ask or "放弃草稿" in later.answer:
-                        break
-                break
-            review = await review_group(
-                model, raw, {"原图说明": caption, "随后入账回执": receipt}, text
-            )
-        result = None
-        if (
-            mode == "meal"
-            and not review
-            and not followup
-            and not bound_replacement
-            and form.get("planMeal") == "1"
-        ):
-            with span("plan"):
-                result = await parallel_meal(
-                    model, req, ctx, state["products"], execution=execution
-                )
-        if result is None:
-            bill_context = {} if scoped_media and day == window and not retry else None
-            result = await Harness(model, span=span).run(
-                req,
-                ctx,
-                photo_review=review,
-                bill_context=bill_context,
-                tool_stats=execution.context_stats if execution else None,
-                photo_lookup=lookup,
-                correction_row=expected_row,
-                linked=linked,
-                trusted_target=link.target if link else None,
-                evidence=execution.projection if scoped_media else None,
-            )
-            if bill_context:
-                execution.observations["bill"] = {
-                    **bill_context,
-                    "until": execution.task.expires,
-                }
-        if bound_replacement:
-            preview = result.get("preview") or {}
-            changes = preview.get("changes", [])
-            if (
-                not preview.get("replacement")
-                or len(changes) != 1
-                or changes[0]["before"] != bound_replacement
-            ):
-                result = keep(
-                    "本次未能生成对应菜品的替换预览，原记录未变。可在账本中点这道菜直接编辑。"
-                )
-        elif (
-            linked
-            and result.get("action") == "keep"
-            and re.search("哪一|哪份|哪道|哪个|多少克|[？?]", result.get("reply", ""))
-            and day == window
-            and not raw
-            and not retry
-            and not req.draft
-            and not req.pendingEdit
-            and form.get("consult") != "1"
-            and execution.task.kind == "meal"
-            and not re.search("昨天|前天|上周|不要|别改|假设|如果|不改|取消|删除", text)
-            and re.search("其实.{0,8}是|换成|配料|里面还有", text)
-        ):
-            original = re.split("其实|换成|配料|里面还有", text)[0]
-            mentions = [
-                key
-                for key, label in MEALS.items()
-                if label
-                in original.replace("中午", "午餐")
-                .replace("早饭", "早餐")
-                .replace("晚饭", "晚餐")
-                .replace("午饭", "午餐")
-            ]
-            matches = [
-                e
-                for e in recorded(state, day)
-                if e["name"] in original and (not mentions or mentions == [e["meal"]])
-            ]
-            if len(matches) == 1:
-                execution.waiting["replacementQuestion"] = {
-                    "ref": reference(matches[0]),
-                    "instruction": text,
-                }
-        if expected_row:
-            changes = (result.get("preview") or {}).get("changes", [])
-            if (
-                len(changes) != 1
-                or not changes[0]["after"]
-                or changes[0]["before"]["row"] != expected_row
-                or changes[0]["before"]["day"] != day
-                or result["preview"].get("replacement")
-                or any(
-                    changes[0]["before"][k] != changes[0]["after"][k]
-                    for k in ("day", "meal", "unit", "name")
-                )
-            ):
-                reply = keep("还不能确定实际吃下的份量。大约剩下几成？")
-                if result.get("photoText"):
-                    reply["photoText"] = result["photoText"]
-                result = reply
+        review = await meal.review(model, span)
+        result = meal.finish(await meal.infer(model, span, review))
         if review:
             result["photoText"] = review["观察"]
-        for f in result["foods"]:
-            count = f.pop("officialCount", None)
-            if (
-                count
-                and count <= 20
-                and not f.get("differentRecipe")
-                and form.get("noWeb") != "true"
-                and os.getenv("DAYBITES_PY_OFFICIAL") == "1"
-            ):
-                try:
-                    async with asyncio.timeout(4):
-                        ref = await official(f["name"])
-                except TimeoutError:
-                    ref = None
-                if ref:
-                    f.update(
-                        **ref,
-                        unit="个",
-                        amount=count,
-                        nutrition=convert(ref["basis"], count, "个"),
-                        note=ref["official"]["explanation"],
-                    )
+        await official_foods(result["foods"], form)
         with store.transaction() as db:
             current = identity(db, token)
             require(current["owner"] == owner, "会话已变化", 401)
-            if scoped_media:
+            if meal.scoped_media:
                 execution.observations.update(observed(text, photos, result))
             stage(db, current, form, result, photos, window, execution=execution)
-        if (
-            link
-            and link.target
-            and result.get("action") == "keep"
-            and not result.get("foods")
-        ):
-            row = link.target
-            execution.waiting["targets"] = [
-                reference(recorded(state, row["day"])[row["row"] - 1])
-            ]
         return adapt(
-            result, state, link.target["day"] if link and link.target else window
+            result, meal.state, meal.link.target["day"] if meal.link.target else window
         )
     finally:
         if not execution and model.trace:

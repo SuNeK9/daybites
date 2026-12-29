@@ -28,6 +28,18 @@ from daybites.web.storage import provision, today
 from tests.e2e_provider import Fixture
 
 OPT = "v2.continuity.portions.evidence.nutrition"
+ROUTED = OPT + ".routing"
+CONVERSATIONS = {
+    "polite": "能不能把午餐双椒鸡捞面调到280克？",
+    "indirect": "中午那笔双椒鸡捞面手滑多敲了，份量应是二百八十克",
+    "half": "午餐那碗双椒鸡捞面最后只吃了二分之一",
+    "transfer": "午餐的双椒鸡捞面其实该归到晚餐",
+    "remove": "午餐里双椒鸡捞面这条是同桌的，帮忙划掉吧",
+    "decline": "我只是想知道午餐双椒鸡捞面按280克算有什么影响，先别动账本",
+    "new": "晚餐吃了100克紫米饭",
+    "choice": "午餐双椒鸡捞面调到280克",
+    "aside": "午餐双椒鸡捞面里有鸡蛋，之前漏算了。先问我鸡蛋是否包含在原来的总重里。",
+}
 PRODUCTS = [
     {
         "name": "示例脱脂纯牛奶",
@@ -124,11 +136,13 @@ def send(c, text, *, image=False, task=None, **fields):
     return result
 
 
-def confirm(c, t, text=None):
+def confirm(c, t, text=None, *, allow_duplicates=False):
     url = "tasks/" + t["taskId"]
     ref = t["result"]["proposal"]
     proof = post(c, url + "/presented", json=ref)
     body = {**ref, **proof, "requestId": uid(), "text": text}
+    if allow_duplicates and t["result"]["display"].get("duplicates"):
+        body["acknowledge"] = ref["proposalId"]
     done = post(c, url + "/confirm", json=body)
     expect(done["result"]["kind"] == "receipt", "receipt")
     again = post(c, url + "/confirm", json=body)
@@ -137,6 +151,88 @@ def confirm(c, t, text=None):
 
 def ledger(c):
     return c.get("/api/ledger?day=" + today()).json()["entries"]
+
+
+def conversation(c, key, noodle):
+    """A real-model option with a fixed ledger, explicit assertions and no saved text."""
+    foods = [noodle]
+    if key == "choice":
+        foods.append({**noodle, "amount": 350})
+    base = post(
+        c,
+        "proposals",
+        json={
+            "clientTurnId": uid(),
+            "windowDay": today(),
+            "draft": {"foods": foods, "meal": "lunch", "day": today()},
+        },
+    )
+    confirm(c, base, allow_duplicates=key == "choice")
+    before = ledger(c)
+    task = send(c, CONVERSATIONS[key], consultHint="1" if key == "polite" else "0")
+    if key in ("choice", "aside"):
+        expect(task["status"] == "waiting_input", "missing_question")
+        if key == "aside":
+            comment = send(c, "如果多吃10克，热量差多少？", task=task, consultHint="1")
+            expect(
+                comment["result"]["kind"] == "answer"
+                and comment["result"]["display"].get("preserveTask"),
+                "aside",
+            )
+            task = send(
+                c, "连蛋在内，就在原来的400克里，对吧？", task=task, consultHint="1"
+            )
+        else:
+            task = send(c, "后面那份", task=task)
+    display = task["result"]["display"]
+    expect(ledger(c) == before, "unexpected_write")
+    if key == "decline":
+        expect(
+            task["result"]["kind"] == "answer" and not display.get("foods"), "readonly"
+        )
+        return
+    if key == "new":
+        expect(
+            display.get("operation") == "save"
+            and len(display["foods"]) == 1
+            and "米饭" in display["foods"][0]["name"]
+            and display["foods"][0]["amount"] == 100,
+            "new_meal",
+        )
+        return
+    expect(
+        display.get("operation") == "edit" and len(display["rows"]) == 1,
+        "needs_preview",
+    )
+    change = display["rows"][0]
+    old, new = change["before"], change["after"]
+    expect(
+        old["amount"] == (350 if key == "choice" else 400)
+        and old["name"] == noodle["name"],
+        "source",
+    )
+    if key == "remove":
+        expect(new is None, "remove")
+    else:
+        expect(
+            new and new["meal"] == ("dinner" if key == "transfer" else "lunch"), "meal"
+        )
+        expected = {"half": 200, "transfer": 400, "aside": 400}.get(key, 280)
+        expect(new["amount"] == expected, "quantity")
+        if key == "aside":
+            expect(
+                "蛋" in new["name"] + new.get("note", "")
+                and new["nutrition"] != old["nutrition"],
+                "replacement",
+            )
+        else:
+            expect(new["name"] == old["name"], "same_food")
+    confirm(c, task)
+    expect(
+        [r["amount"] for r in ledger(c)]
+        == ([] if not new else [n["amount"] for n in before[:-1]] + [new["amount"]]),
+        "commit",
+    )
 
 
 def scenario(c, key, observations):
@@ -171,7 +267,7 @@ def scenario(c, key, observations):
         confirm(c, task)
         expect([(r["amount"], r["unit"]) for r in ledger(c)] == expected, "commit")
         return
-    if key in ("after", "sodium"):
+    if key in ("after", "sodium") or key in CONVERSATIONS:
         noodle = {
             "name": "双椒鸡捞面",
             "amount": 400,
@@ -189,6 +285,8 @@ def scenario(c, key, observations):
                 "sodiumMg": 1350,
             },
         }
+        if key in CONVERSATIONS:
+            return conversation(c, key, noodle)
         base = post(
             c,
             "proposals",
@@ -341,7 +439,7 @@ def trial(policy, key, live):
 def run():
     parser = argparse.ArgumentParser()
     parser.add_argument("--provider", action="store_true")
-    parser.add_argument("--policies", nargs="+", default=["parity", OPT])
+    parser.add_argument("--policies", nargs="+", default=["parity", OPT, ROUTED])
     parser.add_argument(
         "--cases",
         nargs="+",
@@ -353,6 +451,7 @@ def run():
             "sodium",
             "visual",
             "visual_auto",
+            *CONVERSATIONS,
         ),
     )
     args = parser.parse_args()
@@ -370,7 +469,9 @@ def run():
     for key in cases:
         for policy in args.policies:
             row = trial(policy, key, args.provider)
-            failed |= row["outcome"] != "pass" and policy == OPT
+            failed |= row["outcome"] != "pass" and (
+                policy == ROUTED or (policy == OPT and key not in CONVERSATIONS)
+            )
             print(
                 json.dumps(
                     {"mode": "provider" if args.provider else "fixture", **row},

@@ -3,7 +3,9 @@
 import re
 
 from ..context import MEALS
+from ..domain.journal import recorded
 from ..tools import Session, records
+from .continuity import reference, stable_rows
 
 ACCEPT = re.compile(
     r"(?:需要|要|好[的啊]?|嗯嗯?|是的?|对[的了]?|行|可以|确认|确定|同意|(?:确认|确定)[，, ]*直接改吧?|"
@@ -147,3 +149,107 @@ def continue_edit(req, state):
             )
             return {**keep("请核对修改。"), "preview": preview}, None
     return None, row["row"]
+
+
+def replacement_target(req, state, ctx, pending):
+    """Only for questions saved before routing was enabled."""
+    if (
+        not pending
+        or req.newMeal
+        or not re.fullmatch(
+            r"(?:沿用原份量|按原量|原量|份量不变|不变|包含在内|包含在里面|额外加的|另外加的|(?:一共|总共|总量)?\d{1,5}(?:\.\d+)?(?:克|g))[。！!]*",
+            req.text,
+        )
+    ):
+        return req, None
+    _, row = next(stable_rows([pending["ref"]], state, ctx))
+    text = f"修改{MEALS[row['meal']]}的{row['name']}，只替换当天第{row['row']}行。原要求「{pending['instruction']}」，本次补充「{req.text}」。"
+    return req.model_copy(update={"text": text}), row
+
+
+def finish_replacement(req, result, state, bound, waiting):
+    if bound:
+        preview = result.get("preview") or {}
+        changes = preview.get("changes", [])
+        if (
+            not preview.get("replacement")
+            or len(changes) != 1
+            or changes[0]["before"] != bound
+        ):
+            return keep(
+                "本次未能生成对应菜品的替换预览，原记录未变。可在账本中点这道菜直接编辑。"
+            )
+        return result
+    text, day = req.text, req.day.isoformat()
+    if (
+        result.get("action") == "keep"
+        and re.search("哪一|哪份|哪道|哪个|多少克|[？?]", result.get("reply", ""))
+        and not req.pendingEdit
+        and not re.search("昨天|前天|上周|不要|别改|假设|如果|不改|取消|删除", text)
+        and re.search("其实.{0,8}是|换成|配料|里面还有", text)
+    ):
+        original = re.split("其实|换成|配料|里面还有", text)[0]
+        mentions = [
+            key
+            for key, label in MEALS.items()
+            if label
+            in original.replace("中午", "午餐")
+            .replace("早饭", "早餐")
+            .replace("晚饭", "晚餐")
+            .replace("午饭", "午餐")
+        ]
+        matches = [
+            e
+            for e in recorded(state, day)
+            if e["name"] in original and (not mentions or mentions == [e["meal"]])
+        ]
+        if len(matches) == 1:
+            waiting["replacementQuestion"] = {
+                "ref": reference(matches[0]),
+                "instruction": text,
+            }
+
+    return result
+
+
+def photo_followup(req, ctx, raw):
+    """Legacy clients do not have a server-side task to refer to."""
+    text = req.text
+    resolved, expected_row = continue_edit(req.model_copy(update={"photos": []}), ctx)
+    if resolved and not raw:
+        return req, resolved, None
+    if raw and resolved and resolved.get("preview"):
+        # A new or explicitly referenced image can supersede the old estimate.
+        expected_row = resolved["preview"]["changes"][0]["before"]["row"]
+    if expected_row:
+        req = req.model_copy(
+            update={
+                "text": (
+                    f"用户原话「{text}」。请按上一轮讨论的方案调整当天已入账第{expected_row}行的摄入克数，直接生成修改预览。"
+                    "结合照片解析和剩余量估算，依据不足只问缺失信息。"
+                )
+            }
+        )
+
+    return req, None, expected_row
+
+
+def verify_followup(result, expected_row, day):
+    changes = (result.get("preview") or {}).get("changes", [])
+    if (
+        len(changes) != 1
+        or not changes[0]["after"]
+        or changes[0]["before"]["row"] != expected_row
+        or changes[0]["before"]["day"] != day
+        or result["preview"].get("replacement")
+        or any(
+            changes[0]["before"][k] != changes[0]["after"][k]
+            for k in ("day", "meal", "unit", "name")
+        )
+    ):
+        reply = keep("还不能确定实际吃下的份量。大约剩下几成？")
+        if result.get("photoText"):
+            reply["photoText"] = result["photoText"]
+        return reply
+
+    return result

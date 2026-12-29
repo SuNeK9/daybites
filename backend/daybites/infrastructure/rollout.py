@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, ValidationError, field_v
 
 from agent_core.contracts import Fault
 
-MODULES = ("continuity", "portions", "evidence", "nutrition")
+MODULES = ("continuity", "portions", "evidence", "nutrition", "routing")
 KINDS = ("query", "meal", "save", "edit")
 
 
@@ -20,6 +20,7 @@ def switches(policy: str):
         or len(features) < 2
         or any(f not in MODULES for f in features[1:])
         or len(features) != len(set(features))
+        or ("routing" in features and not {"continuity", "evidence"} <= set(features))
     ):
         raise Fault("unsupported_policy")
     return frozenset(features[1:])

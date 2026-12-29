@@ -82,6 +82,7 @@ def main():
             "tests/test_boundaries.py",
             "tests/test_runtime_web.py",
             "tests/test_policies.py",
+            "tests/test_routing.py",
             "tests/test_ops.py",
             "tests/test_feedback.py",
             "tests/e2e_provider.py",
@@ -94,6 +95,18 @@ def main():
     with (BACKEND / "tests/legacy-transitions.jsonl").open("rb") as fixtures:
         run([*PY, "compare.py"], directory=BACKEND, source=fixtures)
     run([*PY, "evals/daybites/acceptance.py"])
+    run(
+        [
+            *PY,
+            "evals/daybites/acceptance.py",
+            "--policies",
+            STRATEGY + ".routing",
+            "--cases",
+            "polite",
+            "choice",
+            "aside",
+        ]
+    )
     run(["node", "--import", "tsx", "--test", "tests/*.test.ts"])
     run(["node", "node_modules/typescript/bin/tsc", "--noEmit", "--pretty", "false"])
     if not args.browsers:
@@ -109,7 +122,12 @@ def main():
         raise SystemExit("Unexpected test proxy destination")
     for engine in args.browsers:
         run(["node", "tests/architecture.mjs"], DAYBITES_TEST_BROWSER=engine)
-        for version, policy in [("1", "parity"), ("2", "parity"), ("2", STRATEGY)]:
+        for version, policy in [
+            ("1", "parity"),
+            ("2", "parity"),
+            ("2", STRATEGY),
+            ("2", STRATEGY + ".routing"),
+        ]:
             print(engine, version, policy, flush=True)
             run(
                 [

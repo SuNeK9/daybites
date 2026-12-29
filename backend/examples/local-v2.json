@@ -2,7 +2,7 @@
   "runtime_assignment": "v2",
   "accounts": [],
   "v2_enabled_kinds": ["query", "meal", "save", "edit"],
-  "v2_policy_version": "parity",
+  "v2_policy_version": "v2.continuity.portions.evidence.nutrition.routing",
   "v2_commit_enabled": true,
   "v2_media_review": true
 }

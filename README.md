@@ -28,7 +28,9 @@
 | 「看错了，只剩 80 克」 | 从原记录重算为 320 克，上一版预览失效 | 400 克 |
 | 确认最新预览 | 核对原记录，保存修改并返回回执 | **320 克** |
 
-如果当天有两碗同名的面，食迹会先问你要改哪一碗。若另一台设备已修改这笔记录，确认时会要求重新核对。[查看这条消息经过的代码](docs/refactor/IMPLEMENTATION.md)
+用日常说法也可以更正。比如「能不能把午餐的面调到 280 克？」会尝试给出预览，「如果调到 280 克，热量差多少？」只做试算。
+
+如果当天有两碗同名的面，先选要改的那一碗。中途可以问「今天吃了多少？」，再回复「后面那份」。已经说过的目标份量会随追问保留。若另一台设备已修改这笔记录，确认时要重新核对。[查看多轮更正示例和判断规则](docs/refactor/ROUTING.md)
 
 <details>
 <summary><strong>更多用法 · 拍照、语音、合餐分摊、跨日补记和食品库</strong></summary>
@@ -117,7 +119,7 @@ DAYBITES_CHAT=1 pnpm dev --webpack
 | `DAYBITES_PY_KEY` | Paratera API 密钥，当前[适配器](backend/daybites/model.py)使用固定服务地址 |
 | `DAYBITES_TENCENT_SECRET_ID` 和 `DAYBITES_TENCENT_SECRET_KEY` | 可选，优先使用腾讯云语音识别，未配置时走 Paratera 的 GLM 转写 |
 
-本地入口读取 [V2 示例](backend/examples/local-v2.json)，开启查询、记餐、保存和修改，使用 parity 策略。需要对照旧接口时，将启动命令中的 `local_v2:create_local_app` 换成 `daybites.web.app:create_app`。开发服务仅供本机使用。生产部署需要独立账号、HTTPS、可信来源配置和数据库备份，仓库中的 Windows 脚本依赖特定目录结构。
+本地入口读取 [V2 示例](backend/examples/local-v2.json)，启用查询、记餐、保存和修改。示例使用[新版对话策略](docs/refactor/ROUTING.md)，包括同名菜选择、插问和连续改口。需要对照旧接口时，将启动命令中的 `local_v2:create_local_app` 换成 `daybites.web.app:create_app`。开发服务仅供本机使用。生产部署需要独立账号、HTTPS、可信来源配置和数据库备份，仓库中的 Windows 脚本依赖特定目录结构。
 
 ## 一条消息如何变成账本记录
 
@@ -127,9 +129,9 @@ Next.js 提供网页和同源 API 转发。FastAPI 负责组装上下文、调�
 flowchart TD
     A["网页 / Android"] --> B["FastAPI · 识别账号与目标日期"]
     B --> C["组装当天对话、草稿和目标日账本"]
-    C --> D["模型与工具 · 理解请求、核对份量"]
+    C --> D["快捷处理或模型与工具 · 理解请求、核对份量"]
     D --> E{"需要写账吗？"}
-    E -->|否| F["直接回答"]
+    E -->|否| F["直接回答或追问缺项"]
     E -->|是| G["展示草稿或修改预览"]
     G -->|继续更正| C
     G -->|用户确认| H["复核版本与原记录"]
@@ -141,7 +143,7 @@ flowchart TD
 | --- | --- |
 | 今天补记昨天的午餐，模型会看到哪天的账本？ | [上下文组装](backend/daybites/context.py) 分开处理对话日期与目标日期，每轮重新读取已入账记录。 |
 | 每轮都会重发照片吗？ | [历史照片查询](backend/daybites/infrastructure/photo_lookup.py) 优先使用解析文字，需要时再检查原图的归属和有效期。 |
-| 模型可以调用哪些工具？ | [对话循环](backend/daybites/harness.py) 根据任务开放[工具](backend/daybites/tools.py)，[模型适配器](backend/daybites/infrastructure/provider.py) 统计用量并限制预算。 |
+| 模型可以调用哪些工具？ | [路由策略](backend/daybites/agent/routing.py) 区分查询、改账预览和新增草稿。[工具循环](backend/daybites/agent/tool_loop.py) 处理调用和重试，提交由用户确认。 |
 | 确认后断网，重试会重复记账吗？ | [任务内核](backend/agent_core/runtime.py) 管理提案版本与回执。同一确认请求重试时可查回已有结果。 |
 
 [交互架构图](docs/refactor/architecture.html) 可下载后用浏览器离线打开。想跟踪一次改账的完整过程，参阅 [V2 源码导读](docs/refactor/IMPLEMENTATION.md)。
@@ -164,6 +166,8 @@ pnpm typecheck
 DAYBITES_CHAT=1 pnpm exec next build --webpack
 (cd backend && .venv/bin/python -m pytest -q tests)
 ```
+
+针对工具权限和多轮对话，可单独运行 `(cd backend && .venv/bin/python -m pytest -q tests/test_routing.py)`。更多用例和排查步骤见[路由和接续指南](docs/refactor/ROUTING.md)。
 
 V2 将任务、提案和回执保存在 SQLite。服务中断后可查询已有结果，运行中的模型调用不会自动从任意步骤续跑。Android 目录提供 WebView 客户端源码，自建服务需修改默认域名并自行签名。
 

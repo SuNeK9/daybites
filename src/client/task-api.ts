@@ -23,6 +23,9 @@ export type DraftSpec = {
 };
 export type SummaryRow = Pick<Food, "amount" | "unit" | "name" | "nutrition" | "note"> & { day: string; meal: Meal };
 export type TaskDisplay = {
+  routingVersion?: 1;
+  preserveTask?: boolean;
+  heldDraft?: Pick<DraftSpec, "day" | "meal" | "foods" | "choices">;
   operation?: "save" | "edit";
   action?: "keep" | "update" | "clear";
   exchange?: Turn;
@@ -156,6 +159,7 @@ export class TaskApi {
     const key=requestId();
     form.set("clientTurnId",key);
     form.set("kind","meal");
+    form.set("routingClient","1");
     form.set("windowDay",this.day);
     for(const [name,value] of Object.entries(parent(previous))) form.set(name,String(value));
     let accepted: RuntimeTask|undefined;

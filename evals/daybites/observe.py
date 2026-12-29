@@ -9,7 +9,87 @@ from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
-FEATURES = {"continuity", "portions", "evidence", "nutrition"}
+FEATURES = {"continuity", "portions", "evidence", "nutrition", "routing"}
+REASONS = frozenset(
+    [
+        "needs_read",
+        "mixed_proposal",
+        "invalid_arguments",
+        "invalid_change",
+        "wrong_target",
+        "wrong_operation",
+        "wrong_quantity",
+        "wrong_day",
+        "wrong_replacement",
+        "ambiguous_target",
+        "unresolved_target",
+        "invalid_evidence",
+        "uncertain_intent",
+        "not_permitted",
+        "tool_unavailable",
+        "no_progress",
+        "draft_conflict",
+        "invalid_candidate",
+    ]
+)
+LABELS = {
+    "entry": {"turn", "manual", "shortcut"},
+    "relation": {"fresh", "continue", "aside", "switch", "record"},
+    "path": {
+        "shortcut",
+        "cancel",
+        "price",
+        "trial",
+        "quantity",
+        "continuity",
+        "library",
+        "split",
+        "model",
+        "tool",
+        "direct",
+        "draft",
+        "clarify",
+        "photo",
+    },
+    "restriction": {"none", "readonly", "question", "hypothetical", "declined"},
+    "modelAction": {"keep", "update", "clear", "revise"},
+    "intent": {"new_meal", "draft", "revise_record", "clarify", "remember", "answer"},
+    "outcome": {"question", "answer", "edit", "save"},
+    "missing": {"target", "amount", "total", "scope"},
+    "denial": REASONS,
+    "lastToolError": REASONS,
+    "candidates": {0, 1, 2},  # 2 is two or more
+}
+NUMERIC = (
+    "clientRouting",
+    "consultHint",
+    "attached",
+    "hasDraft",
+    "hasImages",
+    "boundTarget",
+    "directAllowed",
+    "proposeAllowed",
+    "visibleReads",
+    "visibleReview",
+    "visibleProposal",
+    "splitAttempt",
+    "toolAttempts",
+    "toolRepaired",
+    "newEvidence",
+    "presented",
+    "get_records",
+    "get_goals",
+    "get_week",
+    "search_history",
+    "search_food_library",
+    "calculate_nutrition",
+    "propose_changes",
+    "review_photo",
+)
+ROUTING = ", ".join(
+    f"json_extract(r.payload,'$.context.{field}') AS {field}"
+    for field in ("routeVersion", *LABELS, *NUMERIC)
+)
 STATES = {
     "received",
     "planning",
@@ -44,8 +124,10 @@ STATES = {
 
 # Fixed extraction list. Do not select chat, task workspace, prompts, raw responses,
 # account identifiers, request IDs, photo references or ledger changes.
-RUNS = """
+RUNS = f"""
 SELECT json_extract(r.payload,'$.policy') policy,
+       {ROUTING},
+       json_extract(r.payload,'$.taskStatus') taskStatus,
        json_extract(r.payload,'$.status') status,
        json_extract(r.payload,'$.start') started,
        json_extract(r.payload,'$.end') ended,
@@ -70,13 +152,42 @@ def safe_policy(label):
     if label == "parity":
         return label
     bits = label.split(".") if isinstance(label, str) else []
-    if 2 <= len(bits) <= 5 and bits[0] == "v2" and set(bits[1:]) <= FEATURES:
+    if (
+        2 <= len(bits) <= 6
+        and bits[0] == "v2"
+        and set(bits[1:]) <= FEATURES
+        and len(bits) == len(set(bits))
+    ):
         return label
     return "other"
 
 
 def known(status):
     return status if status in STATES else "other"
+
+
+def observe_route(bucket, row):
+    if row["routeVersion"] != 1:
+        return
+    stages = bucket.setdefault("routing", {})
+    for key, allowed in LABELS.items():
+        v = row[key]
+        if v is not None:
+            stages.setdefault(key, Counter())[str(v) if v in allowed else "other"] += 1
+    counts = stages.setdefault("counts", Counter())
+    counts["runs"] += 1
+    for key in NUMERIC:
+        value = row[key]
+        if type(value) is int and 0 <= value <= 32:
+            counts[key] += value
+    if row["status"] == "awaiting_confirmation":
+        if row["committed"]:
+            state = "committed"
+        elif row["taskStatus"] in ("conflict", "cancelled"):
+            state = row["taskStatus"]
+        else:
+            state = "unconfirmed" if row["presented"] == 1 else "not_presented"
+        stages.setdefault("proposals", Counter())[state] += 1
 
 
 def summary(path, *, now=None):
@@ -104,6 +215,7 @@ def summary(path, *, now=None):
                 policy, {"counts": Counter(), "outcomes": Counter()}
             )
             counts = bucket["counts"]
+            observe_route(bucket, row)
             counts["runs"] += 1
             for field in (
                 "attempts",

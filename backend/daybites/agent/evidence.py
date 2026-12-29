@@ -78,6 +78,8 @@ def project(ctx, req, execution, meta, *, explicit=None):
     """Prefer whole task turns and bound photos over unrelated old chat."""
     actor = execution.scope.actor
     task = execution.task
+    focused = execution.aside or task
+    routed = "routing" in execution.features
     parts = []
     visible = {}
     total = len(ctx.saved)
@@ -87,9 +89,9 @@ def project(ctx, req, execution, meta, *, explicit=None):
         line = history([t], [], req.windowDay)
         if not line:
             continue
-        linked = group == task.id
+        linked = group == focused.id
         score = (
-            (4000 if linked else 0)
+            ((16000 if routed else 4000) if linked else 0)
             + (2000 if t.photoText else 0)
             + (1000 if info.get("records") else 0)
         )
@@ -111,7 +113,9 @@ def project(ctx, req, execution, meta, *, explicit=None):
         actor,
         parts,
         now=execution.scope.rt.clock(),
-        capacity=144000,
+        # Prefer the task during interjections. Keep complete turns, including
+        # any explicitly referenced photo, ahead of unrelated older context.
+        capacity=72000 if routed else 144000,
         scope=task.conversation,
         measure=utf16,
     )
@@ -131,8 +135,8 @@ def project(ctx, req, execution, meta, *, explicit=None):
         details["食材更正"] = modifiers
     if fixed := measures(req.text):
         details["用户提供的局部数量"] = fixed
-    if task.workspace.get("mealContext"):
-        details["之前确认的时间线索"] = task.workspace["mealContext"]
+    if focused.workspace.get("mealContext"):
+        details["之前确认的时间线索"] = focused.workspace["mealContext"]
     execution.projection = details
     return details
 

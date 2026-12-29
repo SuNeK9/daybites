@@ -23,7 +23,7 @@ import { scoopHabit, type ScoopContext } from "@/lib/scoop-habit";
 import { normalized, matches } from "@/lib/food-library";
 import { dishSample, dishCandidates, fixedProducts } from "@/lib/dishes";
 import { applyMealLabels } from "@/lib/meal-label";
-import { isNutritionQuestion } from "@/lib/nutrition-chat";
+import { planTurn, routeEvent } from "@/client/turn-routing";
 import { requestId } from "@/client/request-id";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, X, Check, LoaderCircle } from "lucide-react";
@@ -142,11 +142,12 @@ export default function Chat({
     saved:mergeDisplay,
     restore(d){
       setPendingEdit(undefined);setTransfer(undefined);setRecovered(undefined);
-      if(d?.operation==="save" && d.foods?.length){
-        change(d.foods,true);
-        setDraftDay(d.day??"");setMeal(d.meal??"lunch");
-        setQuestion(d.question);
-        setChoices(new Map(d.choices?.map(c=>[c.name,c.fix?"fix":"name"])));
+      const savedDraft=d?.heldDraft??(d?.operation==="save"?d:undefined);
+      if(savedDraft?.foods?.length){
+        change(savedDraft.foods,true);
+        setDraftDay(savedDraft.day??"");setMeal(savedDraft.meal??"lunch");
+        setQuestion(d?.question);
+        setChoices(new Map(savedDraft.choices?.map(c=>[c.name,c.fix?"fix":"name"])));
         sample.current=undefined;
       }else change([]);
     }});
@@ -402,10 +403,14 @@ export default function Chat({
   },[busy,queuedCount,active]);
   async function send(raw: string, shortcut = false, extras?:string[]) {
     if (voicing || !view || !loaded || busy || (!raw && !photos.length)) return;
+    const plan = planTurn(raw, tasks, draft, view.entries);
+    const { routed, contextual, consult, summaryRequest, copyRequest } = plan;
+    if(routed)routeEvent("input");
     if (tasks.managing && !photos.length) {
       const exact=/^(?:确认|确定|确认入账|确认记入|确认修改|确认移动|确认删除|(?:确认|确定)[，, ]*直接改(?:吧|了)?|好|好的|保存|记上|记下|记下来)[。！!]*$/.test(raw);
       if(extras && exact){setError("请先核对刚刚生成的内容，再点确认。");return}
-      if(tasks.selected && /^(取消|不用了?|不需要|不要了?|算了|不改了|取消修改|放弃草稿|清空草稿)[。！!]*$/.test(raw)){
+      if(tasks.selected && plan.cancel){
+        if(routed)routeEvent("cancel");
         return discardTask(raw,true);
       }
       if(tasks.activeEdit && exact)return commitTask(raw);
@@ -475,11 +480,6 @@ export default function Chat({
       setError("日期已切换，请稍后重新发送。");
       return;
     }
-    const summaryRequest=/饮食总结|总结今天|总结这周|周报|近七天/.test(raw);
-    const copyRequest=/复制|照旧|老样子|同款|跟昨天一样/.test(raw);
-    const nutritionRead=tasks.features.includes("nutrition") && /钠|纤维|蛋白质|碳水|脂肪|热量/.test(raw) &&
-      /多少|为什么|怎么会|哪里|来源|来自|明细|分析|占比|超标/.test(raw) && !/改成|改为|帮我记|补记|换成|删掉/.test(raw);
-    const consult = isNutritionQuestion(raw)||summaryRequest||nutritionRead;
     const retry = hosted && !photos.length && !draft.length && !consult && !edit && !copyRequest
       ? photoRetry(turns, current, raw) : undefined;
     const lookup = hosted && !photos.length && !shortcut
@@ -489,14 +489,22 @@ export default function Chat({
     const shareReply = !photos.length && !draft.length && turns.at(-1)?.answer.includes("按计入菜品合计约")
       && /^(?:那|再|还是|这次|我|就|只|按|改成|换成|改为|算作|吃了|算我|占|整单|总量|的|比例|大约|约)*\d+\/\d+(?:[~〜至到-]\d+\/\d+)?(?:呢|吧|算|来算|重算|估算|算一下|左右|再算一次)*$/u.test(raw.normalize("NFKC").replace(/[\s,。!?]/g,""));
     let parsed, priorMeal;
+    let multipleDays = false;
     try {
       if (retry && retry.id === lookup) priorMeal = mealDate(retry.caption, current);
       parsed = shareReply || copyRequest || summaryRequest || (consult && /明天|后天|明早|明晚|下周/.test(raw))
         ? { day: undefined, text: raw } : mealDate(raw, current);
     }
     catch (e) {
-      if((e as Error).message.includes("按日期分开")&&/移|挪|改|删除|换|转到/.test(raw))parsed={day:today,text:raw};
-      else {setError((e as Error).message);return;}
+      const message = (e as Error).message;
+      if (!message.includes("按日期分开") || (!routed && !/移|挪|改|删除|换|转到/.test(raw))) {
+        if (routed) routeEvent("date_blocked");
+        setError(message);
+        return;
+      }
+      // Preserve the whole transfer request for server-side date and row checks.
+      multipleDays = routed;
+      parsed = { day: today, text: raw };
     }
 
     const pendingOrder=!photos.length && !draft.length && turns.at(-1)?.answer.includes("订单菜品（未入账）");
@@ -536,9 +544,10 @@ export default function Chat({
     const intent = shortcut && dayShortcuts.some(q=>q===raw) ? "read" : !photos.length && (!parsed.day || parsed.day === today)
       ? dayIntent(raw, !!draft.length, lastTransfer) : undefined;
     // Only bypass the contextual model for a deterministic local command.
-    const compound = (raw.match(/改为|改成|改到|移到|挪到|删除|删掉|换成|移至|转到/g)?.length??0)>1 || /昨天|前天|上周|[0-9]+[月日号]/.test(raw);
+    const compound = multipleDays || (raw.match(/改为|改成|改到|移到|挪到|删除|删掉|换成|移至|转到/g)?.length??0)>1 || /昨天|前天|上周|[0-9]+[月日号]/.test(raw);
     const local = intent && !compound && dayCommand(raw,view,id.current,lastTransfer);
-    if (!lookup && intent && local && (intent==="read" || local.change || local.transfer)) {
+    if (!lookup && intent && local && plan.localCommand &&
+        (intent === "read" ? plan.localRead : local.change || local.transfer)) {
       setBusy("核对今日账本");
       setError("");
       try {
@@ -548,6 +557,7 @@ export default function Chat({
         if (today !== localDay()) throw Error("日期已切换，请重新发送。");
         if(answer) {
           if (intent === "edit") {
+            if(routed)routeEvent("shortcut");
             const wording = fresh.shareWording ? raw : undefined;
             const correctionText = wording ? [...(lastTransfer?.wording ? [lastTransfer.wording] : []), wording] : undefined;
             setTransfer(answer.transfer ? {...answer.transfer,day:today,wording} : undefined);
@@ -566,7 +576,7 @@ export default function Chat({
     }
     const completePhoto = !photos.length && missingPhotoFood(turns.at(-1)) &&
       /^(?:好|好的|要记|记|记上|记下|都记|一起记|补齐图中食物)[。！!]*$/.test(raw);
-    const followUp = shareReply || completePhoto || !!lookup || !!pendingOrder || !!extras || compound || summaryRequest || copyRequest || !!edit || !!tasks.activeEdit || intent==="edit" || /换|改|其实|说错|刚才|上一|那份|那个|这个|它|少算|多算|只吃|只喝|不是|不对|一半|剩下|第[一二三四五六七八九1-9]/.test(raw);
+    const followUp = contextual || shareReply || completePhoto || !!lookup || !!pendingOrder || !!extras || compound || summaryRequest || copyRequest || !!edit || !!tasks.activeEdit || intent==="edit" || /换|改|其实|说错|刚才|上一|那份|那个|这个|它|少算|多算|只吃|只喝|不是|不对|一半|剩下|第[一二三四五六七八九1-9]/.test(raw);
     const input = parsed.text.replace(/^(?:改成|改为|记到|记入|算作|这是|这顿是|是)(?=早饭|早餐|午餐|午饭|晚餐|晚饭|夜宵|加餐|早上|晚上|上午|下午|中午|凌晨|\d{1,2}(?:点|时|:))/, "");
     const hour = now.getHours();
     const correction = !photos.length && draft.length ? draftMealCorrection(input) : undefined;
@@ -630,14 +640,14 @@ export default function Chat({
       let offer:string|undefined;
       const conversion=!edit && !extras && !multi && !consult && !query && !photos.length && base.length===1 &&
         /^(?:吃了|喝了|是|每)?[0-9.]+勺(?:(?:是|=)?[0-9.]+(?:克|g))?(?:啊|呀)?(?:[，,。!！](?:请|麻烦|好好|再|仔细)*(?:看图|看清|看仔细)?(?:行不行|好吗)?)?$/i.test(raw.trim()) ? scoopHabit(raw,base,rules,scoop.current) : undefined;
-      const draftEdit = lookup ? undefined : conversion?.food ? [conversion.food] : !extras && intent!=="edit" && !edit && !multi && !consult && !photos.length && !query ? editDraft(input, base) : undefined;
+      const draftEdit = lookup || contextual || multipleDays ? undefined : conversion?.food ? [conversion.food] : !extras && intent!=="edit" && !edit && !multi && !consult && !photos.length && !query ? editDraft(input, base) : undefined;
       let clear = draftEdit?.length === 0;
       const half = draftEdit ?? (!followUp && !multi && !consult && !photos.length && !query && resize(input, base));
       let result = half
         ? { foods: half, reply: clear ? "已清空草稿，账本未变。" : "已更新草稿" }
         : !(planMeal && (likelyList || (tasks.features.includes("portions") &&
             /盒|勺|瓶|杯|包|袋|罐/.test(raw)))) && !followUp && !multi && !photos.length && (!consult || query) &&
-            (!base.length || query)
+            (!base.length || query) && (!query || plan.localRead)
           ? await fast(input, selected, target, prior)
           : undefined;
       if (!result) {
@@ -682,6 +692,7 @@ export default function Chat({
           form.set("draftMeal", meal);
         }
         if (newMeal) form.set("newMeal", "1");
+        if (multipleDays) form.set("multipleDays", "1");
         // Include unsynced exchanges too, including the previous response during a slow write.
         if(!tasks.managing||!tasks.features.some(f=>f==="continuity"||f==="evidence")){
           const recent=turns.slice(-120);
@@ -695,19 +706,23 @@ export default function Chat({
         if(tasks.managing){
           form.set("ask",raw);form.set("selectedMeal",selected);form.set("targetDay",chosenDay);
           if(moveReceipt)form.set("moveReceipt",moveReceipt);
-          if(consult)form.set("consult","1");
-          serverDisplay=await tasks.run(form,!!newMeal||consult,controller.signal,setBusy);
+          if(consult)form.set(plan.consultField,"1");
+          serverDisplay=await tasks.run(form,!!newMeal||(!routed&&consult),controller.signal,setBusy);
         }
         const data = serverDisplay ?? await requestRecognition("/api/lab", form, controller.signal, planMeal ? 95000 : multi ? 78000 : lookup ? 74000 : 55000, stage => setBusy(stage === "mealPlan" ? "正在拆分食物" : stage === "meal" ? "正在估算" : stage));
         if(controller.signal.aborted||today!==localDay())throw Error("已停止或日期已切换");
         if(serverDisplay) {
           mergeDisplay(serverDisplay);
+          if(serverDisplay.preserveTask || serverDisplay.heldDraft){
+            clearPhotos();selectPhoto(undefined);
+            return;
+          }
           if(serverDisplay.operation==="edit"){
             setPendingEdit(undefined);setTransfer(undefined);setRecovered(undefined);
             change([]);clearPhotos();selectPhoto(undefined);
             return;
           }
-          if(consult&&draft.length)change([]);
+          if(!routed&&consult&&draft.length)change([]);
         }
         sent.id = data.photoTurn;
         sent.photoText = data.photoText;

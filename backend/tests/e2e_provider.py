@@ -32,6 +32,20 @@ class Fixture:
                 "reply": "餐后剩了一些。",
                 "leftoverGrams": 100,
             }
+        elif stage=="meal" and "调到280" in text:
+            body = {"action":"revise", "reply":"请核对", "foods":[], "rows":[1],
+                    "revision":{"op":"grams","amount":280},
+                    "intent":{"kind":"revise_record","target":"r1","quote":"调到280克"}}
+        elif stage=="meal" and "捞面里有鸡蛋" in text:
+            body={"action":"keep","reply":"鸡蛋已包括在原来的400克里吗？","foods":[],
+                  "intent":{"kind":"clarify","target":"r1","missing":"total"}}
+        elif stage=="meal" and "连蛋在内" in text:
+            selection=payload["任务约束"]["已选记录"]
+            assert selection["name"]=="双椒鸡捞面" and "鸡蛋" in payload["任务约束"]["原更正要求"]
+            body={"action":"revise","rows":[selection["row"]],"reply":"请核对",
+                  "revision":{"op":"replace"},"intent":{"kind":"revise_record","target":"r1"},
+                  "foods":[{"name":"双椒鸡蛋捞面","amount":400,"unit":"g","kcal":720,
+                            "carbs":70,"protein":36,"fat":30,"fiberG":3,"sodiumMg":1030}]}
         elif stage == "meal" and ("捞面" in text or "慢速" in text):
             if "慢速" in text:
                 await asyncio.sleep(2)

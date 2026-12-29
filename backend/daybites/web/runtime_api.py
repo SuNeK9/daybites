@@ -222,8 +222,8 @@ def register(app, store, token, factory, source):
     @app.post("/api/v2/tasks/{task_id}/presented")
     async def present(req: Request, task_id: str, activate: bool = False):
         s = scope(req)
-        receipt = s.rt.present(
-            s.actor,
+        receipt = proposals.presented(
+            s,
             uuid(task_id),
             Display.model_validate(await req.json()),
             activate=activate,

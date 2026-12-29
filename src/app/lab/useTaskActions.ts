@@ -5,6 +5,7 @@ import {
   TaskApi, TaskError, running, type Capabilities, type DraftSpec, type RuntimeTask,
   type Shown, type TaskDisplay,
 } from "@/client/task-api";
+import { routeEvent } from "@/client/turn-routing";
 import type { DayChange } from "@/lib/day-chat";
 import { DuplicateWarning } from "@/lib/meal-duplicates";
 
@@ -21,7 +22,8 @@ function stable(value: unknown): string {
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v);
 }
-function signature(draft?: DraftSpec | TaskDisplay) {
+function signature(value?: DraftSpec | TaskDisplay) {
+  const draft=value && "heldDraft" in value && value.heldDraft ? value.heldDraft : value;
   if (!draft?.foods?.length) return "";
   return stable({day:draft.day,meal:draft.meal,foods:draft.foods,choices:draft.choices??[]});
 }
@@ -116,7 +118,8 @@ export function useTaskActions(props:Props) {
       try{
         const finished=await api.wait(focus,stage=>{if(api===channel.current)latest.current.progress(stage)});
         if(api===channel.current && start===revision.current){
-          bind(actionable(finished)?finished:undefined,signature(finished.result.display),true);
+          if(finished.result.display?.preserveTask)await reload();
+          else bind(actionable(finished)?finished:undefined,signature(finished.result.display),true);
           if(finished.result.display)latest.current.saved(finished.result.display);
         }
       }catch(e){
@@ -176,6 +179,7 @@ export function useTaskActions(props:Props) {
       void api.present(selected,activate).then(result=>{
         if(stale||api!==channel.current||current.current?.version!==selected.version)return;
         activateNext.current=false;seen.current=result;publish(result);
+        if(selected.result.display?.routingVersion)routeEvent("presented");
       }).catch(e=>{if(!stale)latest.current.error((e as Error).message)});
     });
     return ()=>{stale=true;cancelAnimationFrame(frame)};
@@ -188,6 +192,8 @@ export function useTaskActions(props:Props) {
     const previous=current.current;
     let t:RuntimeTask;
     try {
+      if(features.includes("routing")||previous?.result.display?.routingVersion)
+        routeEvent(previous?(fresh?"switch":"continue"):"fresh");
       t=await api.recognize(form,fresh?undefined:previous,signal,progress);
     } catch (error) {
       // A continuation invalidates the prior proposal as soon as the server accepts it.
@@ -199,9 +205,15 @@ export function useTaskActions(props:Props) {
       throw error;
     }
     protect(api);
-    if(fresh&&previous)stash(all=>[previous,...all.filter(o=>o.taskId!==previous.taskId)]);
-    bind(actionable(t)?t:undefined,signature(t.result.display));
     if(!t.result.display)throw new TaskError("没有可显示的结果。",409);
+    // A read-only interjection has its own result. The original task didn't
+    // advance, but its previous acknowledgement is no longer valid.
+    if(t.result.display.preserveTask && previous && !fresh && previous.taskId!==t.taskId){
+      bind({...previous},synced.current);
+      return t.result.display;
+    }
+    if(previous && t.taskId!==previous.taskId)stash(all=>[previous,...all.filter(o=>o.taskId!==previous.taskId)]);
+    bind(actionable(t)?t:undefined,signature(t.result.display),!!t.result.display.heldDraft);
     return t.result.display;
   }
 

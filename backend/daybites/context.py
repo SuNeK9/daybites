@@ -156,9 +156,10 @@ def summary(state: Snapshot, day: date):
     }
 
 
-def build(req: Request, state: Snapshot, *, part_of=None):
+def build(req: Request, state: Snapshot, *, part_of=None, readonly=None):
     day_summary = summary(state, req.day)
-    readonly = consult(req.text)
+    if readonly is None:
+        readonly = consult(req.text)
     ctx = {
         "食品勺重换算": [m.model_dump() for m in state.measures],
         "个人菜名词表": [d.name for d in state.dishes],

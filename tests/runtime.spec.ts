@@ -5,6 +5,7 @@ const by = (page:Page,name:string)=>page.getByRole("button",{name,exact:true});
 const input=(page:Page)=>page.getByLabel("记餐输入框");
 const ticket=(page:Page)=>page.locator(".ticket");
 const approve=(page:Page)=>ticket(page).locator(".confirm");
+const routed=process.env.DAYBITES_TEST_POLICY?.includes("routing");
 async function start(page:Page,id:number,width=390){
   await page.setViewportSize({width,height:width>600?920:844});
   await page.goto("/");
@@ -135,11 +136,24 @@ test("食品库一盒牛奶单发和模型拆分都保留 200 mL",async({page})=
   expect((await foods(page)).map((e:{amount:number})=>e.amount)).toEqual([60,200]);
 });
 
-test("插问暂存原草稿，刷新不抢焦点，明确返回后可以确认",async({page})=>{
+test("插问后只有明确返回或核对卡片才可确认草稿",async({page})=>{
   await start(page,4);
   await send(page,"今天晚餐双椒鸡捞面");
   await expect(approve(page)).toBeEnabled();
   await send(page,"今天吃了什么");
+  if(routed){
+    await expect(page.locator(".stream")).toContainText("还没有已确认的记录");
+    await expect(approve(page)).toBeEnabled();
+    await page.reload();
+    await expect(approve(page)).toBeEnabled();
+    await send(page,"好");
+    await expect(page.locator(".bite [role=alert]")).toContainText("确认按钮");
+    expect(await foods(page)).toHaveLength(0);
+    await approve(page).click();
+    await expect(ticket(page)).toHaveCount(0);
+    expect(await foods(page)).toHaveLength(1);
+    return;
+  }
   const waiting=page.locator(".waiting-tasks");
   await expect(waiting).toContainText("1 项待处理");
   await expect(ticket(page)).toHaveCount(0);
@@ -383,4 +397,88 @@ test("改账只补缺失的菜名和克数，确认前不写入",async({page})=>
   await send(page,"280克");
   await expect(page.getByLabel("修改预览")).toContainText("280 g");
   expect((await foods(page))[0].amount).toBe(400);
+});
+
+async function seedNoodles(page: Page,id:number){
+  await start(page,id);
+  await send(page,"今天午餐双椒鸡捞面");
+  await expect(approve(page)).toBeEnabled();
+  await approve(page).click();
+  await expect(ticket(page)).toHaveCount(0);
+  expect((await foods(page))[0].amount).toBe(400);
+}
+
+test("礼貌请求保留修改能力，试算不给预览，取消后刷新不复活",async({page})=>{
+  test.skip(!routed);
+  await seedNoodles(page,14);
+  const summary:string[]=[];
+  await page.exposeFunction("trackRoute",(stage:string)=>summary.push(stage));
+  await page.evaluate(()=>window.addEventListener("daybites:route", e=>{
+    void (window as unknown as {trackRoute:(s:string)=>Promise<void>}).trackRoute((e as CustomEvent<string>).detail);
+  }));
+  const preview=page.getByLabel("修改预览");
+  await send(page,"先别动账本，我在考虑把午餐双椒鸡捞面调到280克");
+  await expect(page.locator(".stream")).toContainText(/账本(?:未变|没有改动)/);
+  await expect(preview).toHaveCount(0);
+  await send(page,"能不能把午餐双椒鸡捞面调到280克？");
+  await expect(preview).toContainText("280 g");
+  await expect(by(page,"确认修改")).toBeEnabled();
+  await send(page,"算了别动了");
+  await expect(preview).toHaveCount(0);
+  await expect.poll(()=>summary).toContain("cancel");
+  expect(summary).toContain("presented");
+  expect(summary).toContain("fresh");
+  await page.reload();
+  await expect(input(page)).toBeEnabled();
+  await expect(preview).toHaveCount(0);
+  expect((await foods(page))[0].amount).toBe(400);
+});
+
+test("配料追问中插问并刷新，口语回答只替换原菜",async({page})=>{
+  test.skip(!routed);
+  await seedNoodles(page,15);
+  await send(page,"午餐双椒鸡捞面里有鸡蛋，之前漏算了");
+  const stream=page.locator(".stream");
+  await expect(stream).toContainText("鸡蛋已包括");
+  await send(page,"如果多吃10克，热量差多少？");
+  await expect(stream).toContainText("只试算");
+  await expect(page.getByLabel("修改预览")).toHaveCount(0);
+  await page.reload();
+  await expect(stream).toContainText("鸡蛋已包括");
+  await send(page,"连蛋在内，就在原来的400克里，对吧？");
+  await expect(page.getByLabel("修改预览")).toContainText("双椒鸡蛋捞面");
+  await expect(by(page,"确认修改")).toBeEnabled();
+  expect((await foods(page))[0].name).toBe("双椒鸡捞面");
+  await by(page,"确认修改").click();
+  await expect(page.getByLabel("修改预览")).toHaveCount(0);
+  expect((await foods(page)).map((f:{name:string,amount:number})=>[f.name,f.amount])).toEqual([["双椒鸡蛋捞面",400]]);
+  await fits(page);
+});
+
+test("同名草稿与已入账先选范围，刷新后保留原克数要求",async({page})=>{
+  test.skip(!routed);
+  await seedNoodles(page,16);
+  await send(page,"今天午餐双椒鸡捞面");
+  await expect(approve(page)).toBeEnabled();
+  await send(page,"双椒鸡捞面调到280克");
+  await expect(page.locator(".stream")).toContainText("草稿和已入账");
+  await page.reload();
+  await expect(ticket(page)).toContainText("双椒鸡捞面");
+  await expect(approve(page)).toBeDisabled();
+  await send(page,"改草稿");
+  await expect(approve(page)).toBeEnabled();
+  await expect(ticket(page).locator("input").first()).toHaveValue("280");
+  expect((await foods(page))[0].amount).toBe(400);
+});
+
+test("修改追问期间换到新一餐，原问题仍可返回",async({page})=>{
+  test.skip(!routed);
+  await seedNoodles(page,17);
+  await send(page,"午餐双椒鸡捞面里有鸡蛋，之前漏算了");
+  await expect(page.locator(".stream")).toContainText("鸡蛋已包括");
+  await send(page,"晚餐喝了一盒牛奶");
+  await expect(ticket(page)).toContainText("牛奶");
+  await expect(page.locator(".waiting-tasks")).toContainText("1 项待处理");
+  expect(await foods(page)).toHaveLength(1);
+  await fits(page);
 });

@@ -4,7 +4,6 @@ import asyncio
 import json
 
 import pytest
-from daybites.model import Response
 from test_agent import DAY, FOOD, answer
 from test_phase2 import step
 from test_runtime_web import (
@@ -17,6 +16,8 @@ from test_runtime_web import (
     show,
 )
 from test_web import LEDGER, MILK, POWDER, SESSION, item, photo, write
+
+from daybites.model import Response
 
 
 def send(c, text, task=None, images=0, *, expect=200, **kwargs):

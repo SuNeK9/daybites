@@ -1,6 +1,8 @@
 """Prepare, verify and commit journal operations under the generic task contract."""
 
 import json
+import logging
+import sqlite3
 from copy import deepcopy
 
 from agent_core.contracts import (
@@ -16,6 +18,7 @@ from agent_core.state import view
 from ..agent.continuity import bind_edit, reference
 from ..agent.intent import Sample
 from ..agent.pack import PACK, VERSION
+from ..agent.routing import restriction
 from ..domain.confirmation import check
 from ..domain.journal import uid, uuid, valid_day
 from ..domain.preview import change_text, day_guards, describe_save, diff
@@ -143,6 +146,32 @@ def persist(scope, tx, final, out, observations=None):
         store_exchange(tx, scope.actor.owner, final, turn, observations=observations)
 
 
+def presented(scope, task_id, display, *, activate):
+    """Count an acknowledged revision once, even if it is re-opened on another tab."""
+    rt, actor = scope.rt, scope.actor
+    receipt = rt.present(actor, task_id, display, activate=activate)
+    try:
+        # The task may already have advanced. Match the verified revision's
+        # event, not the task's current turn. The presentation itself expires
+        # earlier than the run. Only keep a bit for the run's normal lifetime.
+        with rt.store.transaction() as tx:
+            event = tx.read(
+                "events", actor.owner, f"{task_id}/{display.expected_version}"
+            )
+            if event and event["event"] == "proposal":
+                run = tx.read("runs", actor.owner, event["turn"])
+                if run and run.get("context", {}).get("routeVersion") == 1:
+                    tx.conn.execute(
+                        "UPDATE agent_runs SET payload=json_set(payload,'$.context.presented',1) "
+                        "WHERE owner=? AND key=? AND task=?",
+                        (actor.owner, event["turn"], task_id),
+                    )
+    except sqlite3.Error:
+        # Failure to count an already accepted presentation cannot revoke it.
+        logging.getLogger(__name__).warning("Presentation counter unavailable")
+    return receipt
+
+
 def manual(scope, intent):
     actor, rt = scope.actor, scope.rt
     window = valid_day(intent.windowDay)
@@ -166,6 +195,20 @@ def manual(scope, intent):
             raise Fault("not_assigned", 403)
         if not flags.v2_commit_enabled:
             raise Fault("commit_disabled", 403)
+        if "routing" in switches(task.policy):
+            if intent.ask and restriction({"ask": intent.ask}) and intent.edit:
+                raise Fault("read_only", 422)
+            run = tx.read("runs", actor.owner, task.turn)
+            run["context"] = {
+                "routeVersion": 1,
+                "entry": "shortcut" if intent.ask is not None else "manual",
+                "relation": "continue" if intent.taskId else "fresh",
+                "attached": int(bool(intent.taskId)),
+                "outcome": kind,
+            }
+            tx.put(
+                "runs", actor.owner, task.turn, run, task=task.id, expires=task.expires
+            )
         user = scope.user(tx.conn)
         draft = intent.draft
         if draft and task.workspace.get("draft"):
@@ -189,7 +232,8 @@ def manual(scope, intent):
                 )
             else:
                 draft = draft.model_copy(update={"sample": None})
-        out = prepare(user, window, draft=draft, edit=intent.edit)
+        details = {"routingVersion": 1} if "routing" in switches(task.policy) else None
+        out = prepare(user, window, draft=draft, edit=intent.edit, details=details)
         if intent.ask is not None:
             reply = ("拟修改 · " if intent.edit else "") + out.display["reply"]
             out = attach(
@@ -224,6 +268,10 @@ def commit(scope, tx, actor, task, op, rid, *, text=None, acknowledge=None):
         in ("awaiting_confirmation", "waiting_input", "executing", "planning")
         for t in tx.rows("tasks", actor.owner, task.conversation)
     )
+    if text is not None and "routing" in switches(task.policy):
+        focus = tx.read("conversations", actor.owner, task.conversation)
+        if focus and focus.get("buttonOnly"):
+            raise Fault("explicit_button")
     check(op, task, text, acknowledge, multiple=multiple, clock_day=today())
     user = scope.user(tx.conn)
     guard(json.loads(user["data"]), op)

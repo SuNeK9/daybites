@@ -80,9 +80,16 @@ def meal_output(scope, execution, fields, photos, data):
         p for p in (f"{len(photos)} 张照片" if photos else "", ask) if p
     )
     details = deepcopy(data)
+    if "routing" in execution.features:
+        details["routingVersion"] = 1
     revision = details.pop("change", None)
     reply = details["reply"]
-    if revision and fields.get("consult") != "1":
+    readonly = fields.get("consult") == "1" or bool(
+        execution.route and execution.route.readonly
+    )
+    if execution.aside:
+        details["preserveTask"] = True
+    if revision and not readonly:
         if user["wording"]:
             revision["correctionText"] = [
                 *(task.workspace.get("edit", {}).get("correctionText") or []),
@@ -92,22 +99,29 @@ def meal_output(scope, execution, fields, photos, data):
         out = prepare(user, window, edit=edit, details=details)
         out.workspace["summary"] = out.display["reply"]
         reply = "拟修改 · " + out.display["reply"]
-    elif details.get("foods") and fields.get("consult") != "1":
+    elif details.get("foods") and not readonly:
+        previous = task.workspace.get("draft") if execution.resized_draft else None
         draft = DraftIntent(
-            day=fields.get("targetDay", fields["day"]),
-            meal=fields.get("selectedMeal", fields.get("draftMeal", "lunch")),
+            day=previous["day"] if previous else fields.get("targetDay", fields["day"]),
+            meal=previous["meal"]
+            if previous
+            else fields.get("selectedMeal", fields.get("draftMeal", "lunch")),
+            choices=previous["choices"] if previous else [],
             foods=details["foods"],
             sample=sample_for(user, fields, photos, task, execution),
         )
         out = prepare(user, window, draft=draft, details=details)
     else:
-        if fields.get("consult") == "1":
-            details.update(foods=[], action="keep")
-        pending = deepcopy(task.workspace)
+        if readonly:
+            details.update(foods=[], action="keep", offers=[])
+            details.pop("question", None)
+            details.pop("habit", None)
+        pending = {} if execution.end_context or readonly else deepcopy(task.workspace)
         pending.update(execution.waiting)
         if (
             "continuity" in execution.features
-            and fields.get("consult") != "1"
+            and not readonly
+            and not execution.end_context
             and details.get("action") == "keep"
             and (photos or details.get("question") or pending)
         ):
@@ -121,8 +135,14 @@ def meal_output(scope, execution, fields, photos, data):
                 else fields.get("selectedMeal", "lunch"),
             }
         more = bool(details.get("question")) or bool(
-            pending and details.get("action") == "keep" and fields.get("consult") != "1"
+            pending and details.get("action") == "keep" and not readonly
         )
+        if execution.route and more and (held := pending.get("draft")):
+            # A clarification invalidates the old confirmation. Restore the
+            # visible draft on reload without exposing its private sample.
+            details["heldDraft"] = {
+                k: held[k] for k in ("day", "meal", "foods", "choices")
+            }
         out = Output(
             kind="question" if more else "answer",
             display=details,

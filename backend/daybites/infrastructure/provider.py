@@ -77,6 +77,11 @@ class Execution:
         self.number = 0
         self.progress = "prepare"
         self.context_stats = {}
+        self.relation = "fresh"
+        self.aside = None
+        self.route = None
+        self.end_context = False
+        self.resized_draft = False
         self.waiting = {}
         self.projection = None
         self.observations = {}
