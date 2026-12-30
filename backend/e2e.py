@@ -8,7 +8,7 @@ import uvicorn
 
 from daybites.web.app import create_app
 from daybites.web.production import profiles
-from daybites.web.storage import Sandbox, setup
+from daybites.web.storage import Sandbox, set_admin, setup
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
@@ -22,6 +22,7 @@ if __name__ == "__main__":
         store = Sandbox(Path(folder))
         setup(store)
         profiles(store)
+        set_admin(store, "fixture-18")
         flags = None
         model = None
         if os.getenv("DAYBITES_TEST_RUNTIME") == "2":
@@ -36,7 +37,7 @@ if __name__ == "__main__":
                 "v2_policy_version": os.getenv("DAYBITES_TEST_POLICY", "parity"),
             }
         uvicorn.run(
-            create_app(store, model, runtime_config=flags),
+            create_app(store, model, runtime_config=flags, registration_mode="approval" if flags else "closed"),
             host="127.0.0.1",
             port=port,
             access_log=False,

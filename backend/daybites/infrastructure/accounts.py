@@ -21,7 +21,11 @@ from ..domain.journal import (
 )
 from .legacy_auth import digest, login_hash, signed_name
 
-SQL = """
+ADMIN_SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS site_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+)
+SQL = (
+    """
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS profiles(owner TEXT PRIMARY KEY REFERENCES accounts, name TEXT UNIQUE, data TEXT NOT NULL, daily INTEGER);
 CREATE TABLE IF NOT EXISTS usage_baseline(
@@ -49,9 +53,13 @@ CREATE TABLE IF NOT EXISTS membership(
  owner TEXT PRIMARY KEY REFERENCES accounts ON DELETE CASCADE,
  registered INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
  alias TEXT, revision INTEGER NOT NULL DEFAULT 0);
+"""
+    + ADMIN_SCHEMA
+    + """;
 CREATE TABLE IF NOT EXISTS attempts(at INTEGER);
 COMMIT;
 """
+)
 
 
 def setup(store):
@@ -67,10 +75,161 @@ def setup(store):
                 )
 
 
-def provision(store, username, limit=20, ledger=None):
+def has_table(db, table_name):
+    return bool(
+        db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (table_name,),
+        ).fetchone()
+    )
+
+
+def configured_admin_owner(db):
+    if not has_table(db, "site_meta"):
+        return None
+    row = db.execute("SELECT value FROM site_meta WHERE key='admin_owner'").fetchone()
+    return row[0] if row and row[0] else None
+
+
+def is_active_account(db, owner):
+    if not owner:
+        return False
+    row = db.execute(
+        """SELECT 1 FROM profiles p
+        JOIN accounts a USING(owner)
+        LEFT JOIN membership m USING(owner)
+        WHERE p.owner=? AND a.login_hash NOT LIKE 'disabled:%'
+          AND coalesce(m.active, 1)=1""",
+        (owner,),
+    ).fetchone()
+    return bool(row)
+
+
+def admin_owner(db):
+    owner = configured_admin_owner(db)
+    return owner if is_active_account(db, owner) else None
+
+
+def has_valid_admin(db):
+    return admin_owner(db) is not None
+
+
+def is_admin(db, owner):
+    return bool(owner) and owner == admin_owner(db)
+
+
+def _write_admin_meta(db, owner):
+    db.execute(ADMIN_SCHEMA)
+    db.execute(
+        """INSERT INTO site_meta(key,value) VALUES('admin_owner',?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+        (owner,),
+    )
+    db.execute(
+        """INSERT INTO site_meta(key,value) VALUES('auth_schema_version','1')
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value"""
+    )
+
+
+def set_admin(store, identifier, *, by_owner=False):
+    key = (identifier or "").strip()
+    require(bool(key), "请指定目标账号")
+    column = "p.owner" if by_owner else "p.name"
+    with store.transaction() as db:
+        row = db.execute(
+            f"""SELECT p.owner, p.name, a.login_hash, coalesce(m.active, 1) AS active
+            FROM profiles p
+            JOIN accounts a USING(owner)
+            LEFT JOIN membership m USING(owner)
+            WHERE {column}=? COLLATE BINARY""",
+            (key,),
+        ).fetchone()
+        require(row, "目标账号不存在", 404)
+        require(
+            not row["login_hash"].startswith("disabled:") and row["active"] == 1,
+            "目标账号已停用或不可登录，无法设为管理员",
+            409,
+        )
+        previous = configured_admin_owner(db)
+        _write_admin_meta(db, row["owner"])
+        return {"owner": row["owner"], "name": row["name"], "previous": previous}
+
+
+def migrate_legacy_admin(store, *, legacy_name="本人"):
+    with store.transaction() as db:
+        existing = configured_admin_owner(db)
+        if existing:
+            require(
+                is_active_account(db, existing),
+                "当前已配置的管理员账号缺失或不可登录，请核对后使用 set-admin 修复",
+                409,
+            )
+            row = db.execute(
+                "SELECT name FROM profiles WHERE owner=?", (existing,)
+            ).fetchone()
+            return {
+                "status": "already_migrated",
+                "owner": existing,
+                "name": row["name"] if row else "",
+            }
+        row = db.execute(
+            """SELECT p.owner, p.name, a.login_hash, coalesce(m.active, 1) AS active
+            FROM profiles p
+            JOIN accounts a USING(owner)
+            LEFT JOIN membership m USING(owner)
+            WHERE p.name=? COLLATE BINARY""",
+            (legacy_name,),
+        ).fetchone()
+        require(
+            row,
+            f"未找到旧管理员账号「{legacy_name}」，已停止自动授权；请先核对账号并用 set-admin 指定",
+            404,
+        )
+        require(
+            not row["login_hash"].startswith("disabled:") and row["active"] == 1,
+            f"旧管理员账号「{legacy_name}」已停用或不可登录，已停止自动授权；请先恢复或用 set-admin 指定其他账号",
+            409,
+        )
+        _write_admin_meta(db, row["owner"])
+        return {"status": "migrated", "owner": row["owner"], "name": row["name"]}
+
+
+def admin_status(store):
+    with store.connection() as db:
+        configured = configured_admin_owner(db)
+        valid = admin_owner(db)
+        row = (
+            db.execute(
+                "SELECT name FROM profiles WHERE owner=?", (configured,)
+            ).fetchone()
+            if configured
+            else None
+        )
+        version = (
+            db.execute(
+                "SELECT value FROM site_meta WHERE key='auth_schema_version'"
+            ).fetchone()
+            if has_table(db, "site_meta")
+            else None
+        )
+        pending = db.execute(
+            "SELECT count(*) FROM applications WHERE rejected IS NULL"
+        ).fetchone()[0]
+        return {
+            "migrationRequired": not has_table(db, "site_meta"),
+            "configured": bool(configured),
+            "valid": bool(valid),
+            "owner": configured,
+            "name": row["name"] if row else None,
+            "schemaVersion": version[0] if version else None,
+            "pendingApplications": pending,
+        }
+
+
+def provision(store, username, limit=20, ledger=None, *, admin=False):
     setup(store)
     username = name(username)
-    require(0 < limit <= 100)
+    require(limit is None or (type(limit) is int and 0 < limit <= 100))
     data = empty()
     if ledger is not None:
         require(isinstance(ledger, dict))
@@ -102,14 +261,22 @@ def provision(store, username, limit=20, ledger=None):
     code = secrets.token_urlsafe(32)
     owner = uid()
     with store.transaction() as db:
+        if admin:
+            require(
+                configured_admin_owner(db) is None,
+                "管理员已初始化，如需变更请使用 set-admin 转交",
+                409,
+            )
         db.execute(
             "INSERT INTO accounts(owner,login_hash) VALUES(?,?)",
             (owner, login_hash(code)),
         )
         db.execute(
             "INSERT INTO profiles VALUES(?,?,?,?)",
-            (owner, username, encode(data), None if username == "本人" else limit),
+            (owner, username, encode(data), limit),
         )
+        if admin:
+            _write_admin_meta(db, owner)
     return code
 
 
@@ -121,10 +288,13 @@ def purge(db):
     now = int(time.time())
     for table in ("chat", "letters", "media", "staging", "sessions", "sample_images"):
         db.execute(f"DELETE FROM {table} WHERE expires<=?", (now,))
+    if has_table(db, "applications"):
+        db.execute(
+            "DELETE FROM applications WHERE rejected IS NOT NULL AND rejected < ?",
+            (now - 7 * 86400,),
+        )
     # V1 traffic must also retire V2 data if assignment has been turned off.
-    if db.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_tasks'"
-    ).fetchone():
+    if has_table(db, "agent_tasks"):
         from runtime_adapters.storage import SQLiteUnit
 
         SQLiteUnit(db).purge(now)
@@ -185,14 +355,17 @@ def web_totals(db, owner):
 def info(db, p):
     if not p:
         return {"account": None}
-    alias = db.execute("SELECT alias FROM membership WHERE owner=?", (p["owner"],)).fetchone()
+    alias = db.execute(
+        "SELECT alias FROM membership WHERE owner=?", (p["owner"],)
+    ).fetchone()
     stats = {"self": web_totals(db, p["owner"]), "since": None}
     started = db.execute(
         "SELECT started FROM usage_baseline WHERE owner=?", (p["owner"],)
     ).fetchone()
     if started and started[0]:
         stats["since"] = started[0][:16]
-    if p["name"] == "本人":
+    admin = is_admin(db, p["owner"])
+    if admin:
         users = [
             {"name": r["name"], **web_totals(db, r["owner"])}
             for r in db.execute("SELECT * FROM profiles")
@@ -220,6 +393,11 @@ def info(db, p):
             "id": "invite:" + p["name"],
             "name": (alias and alias[0]) or p["name"],
             "local": False,
+            "capabilities": {
+                "members": admin,
+                "dataset": admin,
+                "siteUsage": admin,
+            },
             "quota": {**quota(db, p), "tokens": stats},
         }
     }

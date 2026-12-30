@@ -4,7 +4,11 @@
 
 ## 注册与审批
 
-- `POST /api/applications` 接受昵称和说明。申请提交后只返回一次随机登录码，服务端保存摘要。待审申请不会创建账本。同一来源每小时最多提交 5 次，待审上限 200 条。拒绝后清空昵称和说明，状态在 7 天后随新申请清理。
+- 后端 `DAYBITES_REGISTRATION_MODE` 默认 `closed`。设为 `approval` 并绑定有效管理员后开放新申请。`GET /api/registration` 仅返回有效策略和可选链接。管理员变更在下次请求生效。
+- 在本目录运行 `python -m daybites.web.admin`，子命令 `status` 只读检查，`init NAME` 初始化本地管理员，`migrate-legacy` 绑定旧版「本人」，`set-admin NAME` 转交给已有账号。使用 `--by-owner` 时按固定标识转交。只有管理员能查看全站用量和共享数据集。
+- 本地默认使用 `.lab/`。操作现有生产同步库时，先备份并暂停写入，使用 `--production --dir PATH` 明确指定包含 journal.sqlite3 的目录。禁止在生产同步库执行 init。升级后核对管理员、待审数量和权限，转交前确认已不需降级至按名称授权的版本。
+
+- `POST /api/applications` 接受昵称和说明。申请提交后只返回一次随机登录码，服务端保存摘要。待审申请不会创建账本。同一来源每小时最多提交 5 次，待审上限 200 条。拒绝后清空昵称和说明，状态在 7 天后随常规清理移除。
 - `POST /api/session` 兼容登录码和旧邀请码。仅管理员可用 `GET /api/members` 查看申请与成员，用 `POST /api/members` 审批、改显示昵称、停用或恢复。修改成员时传当前 revision，冲突后刷新名单。
 - `applications` 保存申请，`membership` 保存账号来源、显示昵称和启用状态。原始账号名称保持稳定。生产启动时继续同步旧邀请码，跳过网页批准的账号。请保留服务端密钥，迁移前备份数据库。启用后回退到不识别成员状态的代码会丢失停用保护，须先限制访问。
 - [接口实现](daybites/web/registration.py) · [权限与重启测试](tests/test_registration.py)

@@ -26,7 +26,7 @@ CHAT = "/api/chat-day"
 def web(tmp_path):
     store = Sandbox(tmp_path)
     code = provision(store, "test")
-    admin = provision(store, "本人")
+    admin = provision(store, "本人", admin=True)
     queue = []
 
     def factory():
@@ -97,6 +97,7 @@ def test_routes(web):
     c, _, _, _ = web
     expected = {
         ("/api/applications", "POST"),
+        ("/api/registration", "GET"),
         ("/api/members", "GET"),
         ("/api/members", "POST"),
         ("/api/analyze", "GET"),
@@ -135,8 +136,20 @@ def test_access(web):
         c.post(LEDGER, json={}, headers={"Origin": "https://wrong.example"}).status_code
         == 403
     )
-    assert "users" not in c.get(SESSION).json()["account"]["quota"]["tokens"]
-    assert len(a.get(SESSION).json()["account"]["quota"]["tokens"]["users"]) == 2
+    c_account = c.get(SESSION).json()["account"]
+    a_account = a.get(SESSION).json()["account"]
+    assert "users" not in c_account["quota"]["tokens"]
+    assert c_account["capabilities"] == {
+        "members": False,
+        "dataset": False,
+        "siteUsage": False,
+    }
+    assert len(a_account["quota"]["tokens"]["users"]) == 2
+    assert a_account["capabilities"] == {
+        "members": True,
+        "dataset": True,
+        "siteUsage": True,
+    }
     c.delete(SESSION)
     assert c.get(LEDGER).status_code == 401
     assert c.post(SESSION, json={"code": "bad"}).status_code == 401

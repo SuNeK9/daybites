@@ -4,7 +4,12 @@ import type { AnalysisProvider, Entry, LedgerView, Meal, Mutation, Product, Prod
 import type { OfficialLookup } from "./food-library";
 
 type TokenSummary = { total: number; yuan: number; missing: number };
-export type Account = { id: string; name: string; local: boolean; quota?: {tokens?: {
+export type AccountCapabilities = {
+  members?: boolean;
+  dataset?: boolean;
+  siteUsage?: boolean;
+};
+export type Account = { id: string; name: string; local: boolean; capabilities?: AccountCapabilities; quota?: {tokens?: {
   since: string | null;
   self: TokenSummary;
   site?: TokenSummary & { requests: number; since: string | null };

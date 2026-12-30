@@ -34,7 +34,7 @@ export default defineConfig({
       url: "http://127.0.0.1:"+pythonPort+"/health", reuseExistingServer: false,
       env: {
         DAYBITES_API_PORT:String(pythonPort), DAYBITES_TEST_WEB_PORT:String(uiPort), DAYBITES_TEST_RUNTIME:runtime?"2":"1",
-        DAYBITES_INVITES: JSON.stringify(Object.fromEntries(Array.from({length:18}, (_,i) =>
+        DAYBITES_INVITES: JSON.stringify(Object.fromEntries(Array.from({length:19}, (_,i) =>
           ["fixture-" + i, "daybites-local-test-only-" + i]))),
       },
     },

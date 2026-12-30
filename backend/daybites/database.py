@@ -40,13 +40,32 @@ COMMIT;
 
 
 class Sandbox:
-    def __init__(self, directory: Path = LAB_DIR, *, production=False):
+    def __init__(
+        self,
+        directory: Path = LAB_DIR,
+        *,
+        production=False,
+        create=True,
+        readonly=False,
+    ):
         if directory.is_symlink():
             raise ValueError("invalid lab directory")
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.readonly = readonly
+        if create and not readonly:
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.path = directory / (
             "journal.sqlite3" if production else "daybites-phase3-test.sqlite3"
         )
+        if not create or readonly:
+            if (
+                not self.path.is_file()
+                or self.path.is_symlink()
+                or self.path.stat().st_nlink != 1
+            ):
+                raise ValueError("找不到已有的有效数据库，请检查数据目录")
+            with self.connection():
+                pass
+            return
         try:
             os.close(os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
         except FileExistsError:
@@ -65,9 +84,13 @@ class Sandbox:
     @contextmanager
     def connection(self, *, initialize=False):
         db = sqlite3.connect(
-            self.path.as_uri() + "?mode=rw", uri=True, isolation_level=None
+            self.path.as_uri() + ("?mode=ro" if self.readonly else "?mode=rw"),
+            uri=True,
+            isolation_level=None,
         )
         try:
+            if self.readonly:
+                db.execute("PRAGMA query_only=ON")
             if not initialize and (
                 db.execute("PRAGMA application_id").fetchone()[0] != APP_ID
                 or db.execute("PRAGMA user_version").fetchone()[0] != 1
@@ -75,7 +98,8 @@ class Sandbox:
                 raise ValueError("not a phase 3 test database")
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
-            db.execute("PRAGMA secure_delete=ON")
+            if not self.readonly:
+                db.execute("PRAGMA secure_delete=ON")
             yield db
         finally:
             db.close()

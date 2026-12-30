@@ -424,3 +424,28 @@ def test_launcher_sends_source_via_stdin(monkeypatch):
 
     monkeypatch.setattr(invite.subprocess, "run", fake_ssh)
     assert invite.remote("小明", True) == 0
+
+
+def test_delete_protects_site_meta_admin_with_normal_quota(site):
+    from daybites.web.storage import set_admin
+
+    root, store, _ = site
+    invite.issue(root, "alice")
+    set_admin(store, "alice")
+    with store.connection() as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        daily = db.execute("SELECT daily FROM profiles WHERE name='alice'").fetchone()[
+            0
+        ]
+        assert daily == 17
+
+    # Deleting the designated site_meta admin is refused even with normal quota.
+    with pytest.raises(invite.Refused):
+        invite.preview_delete(root, "alice")
+
+    # Deleting another normal account succeeds with site_meta table present.
+    token = invite.preview_delete(root, "old")["token"]
+    invite.delete_account(root, "old", token)
+    with store.connection() as db:
+        assert db.execute("SELECT 1 FROM profiles WHERE name='alice'").fetchone()
+        assert not db.execute("SELECT 1 FROM profiles WHERE name='old'").fetchone()

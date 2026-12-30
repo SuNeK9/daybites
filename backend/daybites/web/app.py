@@ -27,7 +27,7 @@ from .journal import LedgerError, meal, require, summarize_month, uid, uuid, val
 from .lookup import local
 from .media import collection, images, jpeg
 from .recognition import recognize, resume_preview
-from .storage import identity, info, purge, setup, today
+from .storage import has_valid_admin, identity, info, is_admin, purge, setup, today
 
 COOKIE = "daybites_session"
 
@@ -73,7 +73,14 @@ async def stream(task):
         await asyncio.gather(pending, return_exceptions=True)
 
 
-def create_app(store=None, model_factory=None, *, runtime_config=None):
+def create_app(
+    store=None,
+    model_factory=None,
+    *,
+    runtime_config=None,
+    registration_mode=None,
+    official_url=None,
+):
     store = store or Sandbox()
     setup(store)
     app = FastAPI(
@@ -82,7 +89,20 @@ def create_app(store=None, model_factory=None, *, runtime_config=None):
     voice.register(app, store, token)
     from . import registration
 
-    registration.register(app, store, token)
+    mode = registration.parse_registration_mode(registration_mode)
+    if mode == "approval":
+        with store.connection() as db:
+            if not has_valid_admin(db):
+                registration.LOG.warning(
+                    "Registration suspended until a valid administrator is configured"
+                )
+    registration.register(
+        app,
+        store,
+        token,
+        mode=mode,
+        official_url=registration.parse_official_url(official_url),
+    )
     jobs = {}
     if model_factory is None and os.getenv("DAYBITES_PY_LIVE") == "1":
 
@@ -283,7 +303,9 @@ def create_app(store=None, model_factory=None, *, runtime_config=None):
     async def dataset(req: Request):
         args = dict(req.query_params) if req.method == "GET" else await req.json()
         with store.transaction() as db:
-            require(identity(db, token(req))["name"] == "本人", "仅管理员可查看", 403)
+            require(
+                is_admin(db, identity(db, token(req))["owner"]), "仅管理员可查看", 403
+            )
             if req.method == "GET":
                 require(args.get("id") and "index" in args and "op" not in args)
             elif args.get("id"):

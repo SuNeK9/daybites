@@ -482,3 +482,29 @@ test("修改追问期间换到新一餐，原问题仍可返回",async({page})=>
   expect(await foods(page)).toHaveLength(1);
   await fits(page);
 });
+
+test("本站申请、批准、退出与普通账号重登", async ({ page }) => {
+  await page.goto("/");
+  await by(page,"申请注册").click();
+  await page.getByLabel("昵称",{exact:true}).fill("测试新成员");
+  await page.getByLabel("申请说明").fill("申请试用");
+  await by(page,"提交申请").click();
+  const code = await page.getByRole("dialog").locator("code").innerText();
+  page.once("dialog",dialog => dialog.accept());
+  await by(page,"返回登录").click();
+  await start(page,18);
+  await page.getByRole("link", {name:"我的",exact:true}).click();
+  await by(page,"注册审批与成员名单").click();
+  await by(page,"通过申请").click();
+  await expect(page.getByText("暂无待处理申请")).toBeVisible();
+  await page.reload();
+  await page.getByRole("link", {name:"我的",exact:true}).click();
+  await by(page,"退出登录").click();
+  await by(page,"确认退出").click();
+  await expect(by(page,"申请注册")).toBeVisible();
+  await page.getByLabel("邀请码").fill(code);
+  await by(page,"进入食迹").click();
+  await page.getByRole("link", {name:"我的",exact:true}).click();
+  await expect(by(page,"退出登录")).toBeVisible();
+  await expect(by(page,"注册审批与成员名单")).toHaveCount(0);
+});

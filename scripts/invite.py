@@ -244,12 +244,17 @@ def deletion_plan(db, config, codes, username):
     if not row or username not in codes:
         raise Refused("未找到精确匹配且已启用的普通账号，未删除。")
     owner, login, daily, data = row
-    if not owner or daily is None or len(codes) <= 1:
-        raise Refused("不能删除特权账号或最后一个登录账号。")
 
     tables = {
         r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
     }
+    admin = (
+        db.execute("SELECT value FROM site_meta WHERE key='admin_owner'").fetchone()
+        if "site_meta" in tables
+        else None
+    )
+    if not owner or (admin and owner == admin[0]) or daily is None or len(codes) <= 1:
+        raise Refused("不能删除特权账号、管理员账号或最后一个登录账号。")
     if (
         "agent_tasks" in tables
         and db.execute(

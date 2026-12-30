@@ -598,3 +598,13 @@ test("聊天反馈打开表单，网关中断时复用同一反馈编号，不�
   await button(page,"关闭").click();
   await expect(input).toHaveValue("");
 });
+
+test("关闭申请时展示独立站点说明，策略请求失败可以重试", async ({ page }) => {
+  await page.route("**/api/registration", route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto("/");
+  await button(page, "注册状态读取失败，点击重试").click();
+  await expect(page.getByText(/官方站与本站独立/)).toBeVisible();
+  await expect(button(page, "申请注册")).toHaveCount(0);
+  await expect(page.getByRole("link", {name:/去食迹官方站申请/})).toHaveAttribute("href", "https://daybites.rzhou.dpdns.org/");
+  expect((await page.request.post("/api/applications", {data:{}, headers:{origin:new URL(page.url()).origin}})).status()).toBe(403);
+});

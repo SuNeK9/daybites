@@ -1,20 +1,66 @@
 """Approval queue and membership changes. Never return credential hashes."""
 
+import logging
 import os
 import re
 import secrets
 import time
 import unicodedata
+from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Literal
 
 from ..context import encode
 from ..domain.journal import empty
 from .compat import login_hash
 from .journal import require, uid
-from .storage import identity
+from .storage import configured_admin_owner, has_valid_admin, identity, is_admin
+
+LOG = logging.getLogger("daybites.registration")
+REGISTRATION_MODES = ("closed", "approval")
+DEFAULT_OFFICIAL_URL = "https://daybites.rzhou.dpdns.org/"
+
+
+def parse_official_url(value: str | None = None) -> str | None:
+    raw = os.getenv("DAYBITES_OFFICIAL_URL") if value is None else value
+    if raw is None:
+        return DEFAULT_OFFICIAL_URL
+    cleaned = raw.strip()
+    if not cleaned or cleaned.lower() in ("none", "off", "false", "0"):
+        return None
+    if len(cleaned) > 256 or any(
+        c.isspace() or ord(c) < 32 or ord(c) == 127 for c in cleaned
+    ):
+        raise ValueError(f"invalid DAYBITES_OFFICIAL_URL: {raw!r}")
+    parsed = urlsplit(cleaned)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+    ):
+        raise ValueError(
+            f"invalid DAYBITES_OFFICIAL_URL: {raw!r}; expected an https:// URL"
+        )
+    return cleaned
+
+
+def parse_registration_mode(value: str | None = None) -> str:
+    raw = os.getenv("DAYBITES_REGISTRATION_MODE") if value is None else value
+    if raw is None or not raw.strip():
+        return "closed"
+    mode = raw.strip().lower()
+    if mode not in REGISTRATION_MODES:
+        raise ValueError(
+            f"invalid DAYBITES_REGISTRATION_MODE: {raw!r}; expected 'closed' or 'approval'"
+        )
+    return mode
+
+
+def effective_registration_mode(db, mode: str) -> str:
+    return "approval" if mode == "approval" and has_valid_admin(db) else "closed"
 
 
 class Application(BaseModel):
@@ -62,13 +108,17 @@ def check_active(db, owner):
 
 
 def roster(db):
+    current_admin = configured_admin_owner(db) or ""
     pending = db.execute(
         "SELECT id,name,note,created FROM applications WHERE rejected IS NULL ORDER BY created"
     )
-    members = db.execute("""SELECT p.owner AS id,p.name AS original,coalesce(m.alias,p.name) AS name,
+    members = db.execute(
+        """SELECT p.owner AS id,p.name AS original,coalesce(m.alias,p.name) AS name,
         coalesce(m.active,1) AS active,coalesce(m.revision,0) AS revision
         FROM profiles p JOIN accounts a USING(owner) LEFT JOIN membership m USING(owner)
-        WHERE p.name!='本人' AND a.login_hash NOT LIKE 'disabled:%' ORDER BY active DESC,p.rowid DESC""")
+        WHERE p.owner<>? AND a.login_hash NOT LIKE 'disabled:%' ORDER BY active DESC,p.rowid DESC""",
+        (current_admin,),
+    )
     return {
         "pending": [dict(x) for x in pending],
         "members": [dict(x) for x in members],
@@ -116,8 +166,8 @@ def decide(db, change):
 
 def modify(db, change):
     owner = change.id
-    row = db.execute("SELECT name FROM profiles WHERE owner=?", (owner,)).fetchone()
-    require(row and row[0] != "本人", "无法修改此账号", 403)
+    row = db.execute("SELECT owner FROM profiles WHERE owner=?", (owner,)).fetchone()
+    require(row and owner != configured_admin_owner(db), "无法修改此账号", 403)
     db.execute("INSERT OR IGNORE INTO membership(owner) VALUES(?)", (owner,))
     if change.action == "rename":
         alias = nickname(change.name)
@@ -135,9 +185,36 @@ def modify(db, change):
     require(updated.rowcount == 1, "名单有变化，请刷新后再操作", 409)
 
 
-def register(app, store, token):
+def register(
+    app,
+    store,
+    token,
+    *,
+    mode: str = "closed",
+    official_url: str | None = DEFAULT_OFFICIAL_URL,
+):
+    mode = parse_registration_mode(mode)
+
+    @app.get("/api/registration")
+    def registration_policy():
+        with store.connection() as db:
+            effective = effective_registration_mode(db, mode)
+            result: dict[str, object] = {"registrationMode": effective}
+            if mode == "closed" and official_url:
+                result["officialUrl"] = official_url
+            return result
+
     @app.post("/api/applications")
-    def apply(req: Request, form: Application):
+    async def apply(req: Request):
+        require(mode == "approval", "当前站点已关闭注册申请", 403)
+        with store.connection() as db:
+            if not has_valid_admin(db):
+                LOG.warning(
+                    "DAYBITES_REGISTRATION_MODE=approval but no valid admin is configured; "
+                    "rejecting new application. Run `python -m daybites.web.admin status` to inspect."
+                )
+                require(False, "当前站点已关闭注册申请", 403)
+        form = Application.model_validate(await req.json())
         value = nickname(form.name)
         note = form.note.strip()
         require(
@@ -155,8 +232,10 @@ def register(app, store, token):
         now = int(time.time())
         code = secrets.token_urlsafe(24)
         with store.transaction() as db:
+            require(has_valid_admin(db), "当前站点已关闭注册申请", 403)
             db.execute(
-                "DELETE FROM applications WHERE rejected < ?", (now - 7 * 86400,)
+                "DELETE FROM applications WHERE rejected IS NOT NULL AND rejected < ?",
+                (now - 7 * 86400,),
             )
             count = db.execute(
                 "SELECT count(*) FROM applications WHERE created>? AND source=?",
@@ -178,7 +257,8 @@ def register(app, store, token):
         return {"code": code}
 
     def admin(db, req):
-        require(identity(db, token(req))["name"] == "本人", "仅管理员可操作", 403)
+        user = identity(db, token(req))
+        require(is_admin(db, user["owner"]), "仅管理员可操作", 403)
 
     @app.get("/api/members")
     def read_members(req: Request):

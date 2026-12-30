@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sheet } from "../ui";
 import styles from "./Registration.module.css";
 
@@ -13,14 +13,57 @@ async function request<T>(path: string, body?: object): Promise<T> {
 }
 
 export function Registration() {
+  const [mode, setMode] = useState<"loading" | "error" | "closed" | "approval">("loading");
+  const [attempt, setAttempt] = useState(0);
+  const [officialUrl, setOfficialUrl] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/registration", { cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) return null;
+        return (await response.json().catch(() => null)) as {
+          registrationMode?: string;
+          officialUrl?: string | null;
+        } | null;
+      })
+      .then(data => {
+        if (controller.signal.aborted) return;
+        const nextMode = data?.registrationMode;
+        if (nextMode !== "approval" && nextMode !== "closed") throw new Error();
+        setMode(nextMode);
+        const url = typeof data?.officialUrl === "string" && data.officialUrl.startsWith("https://")
+          ? data.officialUrl
+          : null;
+        setOfficialUrl(nextMode === "closed" ? url : null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setMode("error");
+          setOfficialUrl(null);
+        }
+      });
+    return () => controller.abort();
+  }, [attempt]);
   function close() {
     if (code && !confirm("登录码只显示这一次，已妥善保存吗？")) return;
     setOpen(false); setCode(""); setError(""); setCopied(false);
+  }
+  if (mode === "loading") return null;
+  if (mode === "error") return <button type="button" className="secondary" onClick={() => { setMode("loading"); setAttempt(n => n+1); }}>注册状态读取失败，点击重试</button>;
+  if (mode !== "approval") {
+    return <div className="stack">
+      <small className="muted">当前站点未开放自助申请，请使用已有登录码或邀请码登录。</small>
+      {officialUrl && <small className="muted">
+        <a href={officialUrl} target="_blank" rel="noopener noreferrer">
+          去食迹官方站申请 ↗
+        </a> · 官方站与本站独立，登录码和账本不互通。
+      </small>}
+    </div>;
   }
   return <>
     <button type="button" className="secondary" onClick={() => setOpen(true)}>申请注册</button>

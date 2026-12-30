@@ -314,8 +314,8 @@ function Settings({
               ) : (
                 <Usage quota={quota ?? account.quota} />
               )}
-              {account.id==="invite:本人" && <Members />}
-              {account.id==="invite:本人" && <a className="secondary" href="/dataset">管理记餐数据集</a>}
+              {account.capabilities?.members && <Members />}
+              {account.capabilities?.dataset && <a className="secondary" href="/dataset">管理记餐数据集</a>}
               <details className="account-panel goal-options" ref={goalsPanel}>
                 <summary>每日目标</summary>
                 <GoalEditor
