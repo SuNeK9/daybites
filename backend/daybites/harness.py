@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, Field, ValidationError, ValidationInfo, model_validator
 
 from .agent.routing import Intent
 from .agent.tool_loop import StopTools, ToolLoop
@@ -132,6 +132,23 @@ class Prediction(BaseModel):
 
 class RoutedPrediction(Prediction):
     intent: Intent | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def draft_scope(cls, data, info: ValidationInfo):
+        # A draft has no ledger row references. Never reinterpret a dish name
+        # or a draft position as authority to select an existing record.
+        if info.context and info.context.draft and isinstance(data, dict):
+            intent = data.get("intent")
+            if (
+                data.get("action") == "update"
+                and isinstance(intent, dict)
+                and intent.get("kind") == "draft"
+                and "target" in intent
+            ):
+                info.context.stats["draftTargetIgnored"] = 1
+                return {**data, "intent": {**intent, "target": None}}
+        return data
 
 
 @dataclass(frozen=True)
@@ -339,13 +356,21 @@ class Harness:
                 msg = await loop.complete(
                     turn.generate, self.model, self.policy, history, tools, ctx
                 )
-                pred = turn.parse(msg, ctx)
+                pred, msg = await turn.validated(msg, ctx, history)
             except StopTools as err:
                 return turn.result("keep", str(err)) if str(err) else turn.clarify(loop)
             except ValidationError:
-                if linked and (route or session.attempted):
-                    if route:
-                        route.reject("invalid_candidate")
+                if route:
+                    route.reject("invalid_candidate")
+                    if route.draft:
+                        return turn.result(
+                            "keep",
+                            "这次没能核对修改结果，原草稿已保留，账本未变。可在草稿里直接编辑。",
+                        )
+                    return turn.result(
+                        "keep", "这次没能核对识别结果，账本未变。请重试。"
+                    )
+                if linked and session.attempted:
                     return turn.clarify(loop)
                 raise ModelError("invalid meal response") from None
             if share_query:
@@ -396,10 +421,50 @@ class MealTurn:
             pass
         return {}
 
+    async def validated(self, msg, ctx, history):
+        try:
+            return self.parse(msg, ctx), msg
+        except ValidationError as error:
+            route = self.route
+            if not route:
+                raise
+            # Only schema paths and error codes, never values or provider text.
+            first = error.errors(include_input=False, include_context=False)[0]
+            field = ".".join(map(str, first["loc"])) or "json"
+            route.stats.update(invalidField=field, invalidType=first["type"])
+            if (
+                not route.draft
+                or route.readonly
+                or self.photos
+                or any(m["role"] == "tool" for m in history)
+            ):
+                raise
+            route.stats["draftRetry"] = 1
+            hint = (
+                f"上次输出未通过校验（{field}，{first['type']}）。请根据原请求重新输出完整 JSON。"
+                "只允许更新待确认草稿或回答，不得清空草稿或修改账本。"
+                "更新用 action=update、intent.kind=draft、完整 foods，不填 target。"
+            )
+            try:
+                fixed = await self.generate(
+                    "meal", [*history, {"role": "user", "content": hint}], []
+                )
+            except ModelError:
+                raise error from None
+            if fixed.tool_calls:
+                raise
+            pred = self.parse(fixed, ctx)
+            if pred.action not in ("update", "keep") or (
+                pred.intent and pred.intent.kind not in ("draft", "answer", "clarify")
+            ):
+                raise
+            route.stats["draftRetryValid"] = 1
+            return pred, fixed
+
     def parse(self, msg, ctx):
         route = self.route
         pred = (RoutedPrediction if route else Prediction).model_validate_json(
-            msg.content or ""
+            msg.content or "", context=route
         )
         photo_review = ctx.get("本次单独查图结果")
         if photo_review:
@@ -437,6 +502,10 @@ class MealTurn:
     def clarify(self, loop):
         loop.count("editClarifications")
         route = self.route
+        if route and route.draft:
+            return self.result(
+                "keep", "原草稿已保留。请指出要调整的菜和改法，账本未变。"
+            )
         reply = edit_question(self.req, self.state)
         if route and route.bound and route.answering == "total":
             reply = f"已保留{route.bound['name']}，这次没能核对整道菜的替换。请核对总重量，原记录未变。"

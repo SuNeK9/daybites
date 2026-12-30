@@ -132,7 +132,7 @@ def meal_output(scope, execution, fields, photos, data):
                 "targetDay": fields.get("targetDay", fields["day"]),
                 "meal": labels[0]
                 if len(labels) == 1
-                else fields.get("selectedMeal", "lunch"),
+                else fields.get("draftMeal") or fields.get("selectedMeal", "lunch"),
             }
         more = bool(details.get("question")) or bool(
             pending and details.get("action") == "keep" and not readonly

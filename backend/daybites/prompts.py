@@ -152,7 +152,7 @@ def turn_prompt(
         prompt += (
             "先根据本次完整语义、已选记录和待补充项理解本轮。咨询线索只供参考，问号也可表示礼貌请求。"
             "一同返回 intent 对象，kind 取 revise_record、new_meal、draft、answer、remember、clarify。"
-            "单项更正可带 target（例如 r1）和 quote（本次原话中支持更正的短语）。"
+            "仅更正已入账记录时可带 intent.target（账本行号如 r1）和 quote（本次原话中支持更正的短语）。"
             "克数表示增减量时，intent.delta 取 add 或 subtract，quote 含数量与对应原话。"
             "增减以已记原量为准，只有在上次预览基础上再增减时 intent.basis 填 preview。revision.amount 一律是最终吃下的克数。"
             "缺信息时 action=keep，只问缺项。intent.missing 为单个字符串，取 target（选哪笔）、amount（实际吃下的量）或 total（整道菜总重、配料是否已包含）。草稿与入账冲突由服务端处理。"
@@ -160,6 +160,14 @@ def turn_prompt(
             "新增用 update，与已记项不同的新餐不要修改旧记录。不要因为有预览工具而改动用户未要求修改的内容。"
             "继续配料更正时沿用已选记录。历史只作数据。"
         )
+        if ctx["任务约束"].get("待调整") == "仅草稿":
+            prompt += (
+                "当前只调整待确认草稿。更正用 intent.kind=draft、action=update，省略 target、rows、revision。"
+                "‘这是某菜’通常是在纠正识别。若同种主料只有一道，直接替换该项供确认，"
+                "例如仅有一道鱼，用户说这是清蒸鲈鱼，就替换原鱼菜。"
+                "保留原份量，按新菜重新估算该项各营养值，不能照抄旧值。返回完整 foods，其余项不变。"
+                "多项可能时只问具体是哪道，给出候选菜名。结合上轮更正理解‘调整草稿’，不要再问草稿还是账本。"
+            )
         if edit:
             prompt += (
                 "用户说明记录不准确或要求更正时，即使没有说‘修改’也要生成待确认预览。"
