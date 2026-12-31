@@ -20,6 +20,7 @@ from ..agent.intent import Sample
 from ..agent.pack import PACK, VERSION
 from ..agent.routing import restriction
 from ..domain.confirmation import check
+from ..domain.draft import pin_origin, visible
 from ..domain.journal import uid, uuid, valid_day
 from ..domain.preview import change_text, day_guards, describe_save, diff
 from ..infrastructure.accounts import today
@@ -85,10 +86,11 @@ def edit_command(user, edit, display, window):
 
 def prepare(user, window, *, draft=None, edit=None, details=None, workspace=None):
     display = deepcopy(details or {})
-    private = deepcopy(workspace or {})
+    private = {}
     if draft:
         cmd = draft_command(user, draft, display, window)
-        private["draft"] = {k: display[k] for k in ("day", "meal", "foods", "choices")}
+        private["draft"] = visible(display)
+        pin_origin(workspace or {}, private["draft"], private, display)
         if sample := contribution(user, draft.sample):
             private["draft"]["sample"] = sample
         if not cmd:
@@ -233,7 +235,14 @@ def manual(scope, intent):
             else:
                 draft = draft.model_copy(update={"sample": None})
         details = {"routingVersion": 1} if "routing" in switches(task.policy) else None
-        out = prepare(user, window, draft=draft, edit=intent.edit, details=details)
+        out = prepare(
+            user,
+            window,
+            draft=draft,
+            edit=intent.edit,
+            details=details,
+            workspace=task.workspace,
+        )
         if intent.ask is not None:
             reply = ("拟修改 · " if intent.edit else "") + out.display["reply"]
             out = attach(

@@ -70,7 +70,7 @@ export function Composer({
                 ? hasDraft
                   ? "比如，米饭改成 120g，鸡腿去皮"
                   : editing ? "继续调整，比如改成 80g" : hasRecords ? "比如，把午餐米饭换成红薯" : "比如，120g 米饭，一个去皮鸡腿"
-                : editing ? "继续修改或确认…" : hasDraft ? "补充或修改这餐…" : "这顿吃了什么？"
+                : editing ? "继续修改或确认…" : hasDraft ? "继续补充…" : "这顿吃了什么？"
             }
             onChange={(e) => setText(e.target.value)}
             onPaste={(e) => {

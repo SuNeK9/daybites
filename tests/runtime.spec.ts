@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { localDay } from "../src/lib/meal-date";
+import "./editable-draft";
 
 const by = (page:Page,name:string)=>page.getByRole("button",{name,exact:true});
 const input=(page:Page)=>page.getByLabel("记餐输入框");

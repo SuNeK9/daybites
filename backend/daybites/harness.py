@@ -12,6 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError, ValidationInfo, model_validator
 
+from .agent.food_reference import apply_catalog
 from .agent.routing import Intent
 from .agent.tool_loop import StopTools, ToolLoop
 from .bill import BillItem, bill_reply, share_range
@@ -846,6 +847,12 @@ class MealTurn:
         ):
             pred.reply = "已按熟米饭的实际份量换算热量，请核对草稿。"
         for item, food in zip(pred.foods if foods else [], foods, strict=True):
+            if (
+                req.photos
+                and apply_catalog(food, state, req.text, pred.hasLabel)
+                and re.search(r"\d\s*(?:千卡|大卡|kcal)", pred.reply, re.IGNORECASE)
+            ):
+                pred.reply = "已按可食重量和对应做法换算，请核对草稿中的参考条目。"
             if item.partialSoup or food.get("partialSoup"):
                 food.update(partialSoup=True)
                 food["nutrition"]["sodiumMg"] = None

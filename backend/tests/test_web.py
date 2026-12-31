@@ -110,6 +110,7 @@ def test_routes(web):
         ("/api/dataset", "GET"),
         ("/api/dataset", "POST"),
         ("/api/feedback", "POST"),
+        ("/api/food-catalog", "POST"),
         ("/api/history", "GET"),
         ("/api/lab", "POST"),
         ("/api/lab/import", "POST"),

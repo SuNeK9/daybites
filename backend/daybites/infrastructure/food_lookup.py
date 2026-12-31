@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import httpx
 
+from ..agent.food_reference import serving
 from ..domain.journal import UNITS, convert, recorded, require
 from ..domain.rice import NOTE, PER_100G, is_plain_rice
 from ..domain.units import key
@@ -272,6 +273,8 @@ def local(form, s):
                     "nutrition": convert(b, n, u),
                 }
             )
+        if not matches and u == "g" and (matched := serving(title, n, s)):
+            return save(matched)
     coffee = re.fullmatch("(一杯|大杯|中杯|小杯)?(冰|热)?(美式|美式咖啡|黑咖啡)", text)
     if coffee or re.fullmatch(
         "(一瓶|一杯)?(白开水|白水|纯净水|矿泉水)(一瓶|一杯)?", text

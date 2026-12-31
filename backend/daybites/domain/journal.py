@@ -21,6 +21,7 @@ from ..schema import (
     Serving,
     Snapshot,
 )
+from .catalog import Portion
 from .units import key, scaled
 
 UNITS = [
@@ -183,6 +184,16 @@ def food(f):
             k: v if v is not None else out["nutrition"].get(k)
             for k, v in adjusted.items()
         }
+    if f.get("catalog"):
+        portion = Portion.model_validate(f["catalog"])
+        require(
+            out.get("basis")
+            and out["unit"] == out["basis"]["unit"] == "g"
+            and out["basis"]["amount"] == portion.total
+            and out["source"] == "estimate",
+            "食物与参考份量不一致，请重新选择做法",
+        )
+        out["catalog"] = portion.model_dump(exclude_defaults=True)
     if out.get("partialSoup"):
         out["nutrition"]["sodiumMg"] = None
     for k in ("research", "estimateRange", "official"):
@@ -442,6 +453,8 @@ def save(s, m):
                     and e["nutrition"]["kcal"] <= 9.5 * e["amount"]
                 )
                 d["fixed"] = scaled(e["nutrition"], 100 / e["amount"])
+                if e.get("catalog") and e.get("note"):
+                    d["recipe"] = e["note"][:120]
             fresh.append(d)
         s["dishes"] = fresh + s["dishes"]
     return added

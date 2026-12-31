@@ -1,0 +1,257 @@
+import { expect, test, type Page } from "@playwright/test";
+import { localDay } from "../src/lib/meal-date";
+
+const by = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const input = (page: Page) => page.getByLabel("记餐输入框");
+const ticket = (page: Page) => page.locator(".dock .ticket");
+const confirm = (page: Page) => ticket(page).locator(".confirm");
+const dialog = (page: Page) => page.getByRole("dialog");
+const rows = (page: Page) => ticket(page).locator(".draft-items .item");
+
+async function begin(page: Page, id: number, width: number) {
+  await page.setViewportSize({ width, height: width > 700 ? 900 : 760 });
+  await page.goto("/");
+  await page.getByLabel("邀请码").fill("daybites-local-test-only-" + id);
+  await by(page, "进入食迹").click();
+  await expect(input(page)).toBeEnabled();
+}
+
+async function entries(page: Page) {
+  return (await (await page.request.get("/api/ledger?day=" + localDay())).json()).entries;
+}
+
+async function fits(page: Page) {
+  for (const item of [page.locator(".dock"), ticket(page), dialog(page)]) {
+    if (await item.count()) expect(await item.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return el.scrollWidth <= el.clientWidth + 1 && rect.left >= -1 &&
+        rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1;
+    })).toBeTruthy();
+  }
+}
+
+test("离线草稿 · 从查库到加油扣骨，撤销、刷新、重置和确认", async ({ page }) => {
+  await begin(page, 19, 320);
+  const calls: string[] = [];
+  page.on("request", r => {
+    const url = new URL(r.url());
+    if (r.method() === "POST" && ["/api/lab", "/api/v2/turns"].includes(url.pathname)) calls.push(url.pathname);
+  });
+  await by(page,"查热量 · 手动记").click();
+  await by(page,"烤鸡腿").click();
+  const hits = dialog(page).locator(".food-hit");
+  await expect(hits).toHaveCount(2);
+  await expect(hits.first()).toContainText("184 kcal");
+  await fits(page);
+  await hits.first().click();
+  await dialog(page).getByLabel("食物总重 (g)").fill("180");
+  await dialog(page).getByLabel("骨头或剩余 (g)").fill("180");
+  await expect(by(page,"使用这份营养")).toBeDisabled();
+  await dialog(page).getByLabel("骨头或剩余 (g)").fill("50");
+  await dialog(page).getByText("额外吃下的油和调料").click();
+  await dialog(page).getByLabel("油 (g)", {exact:true}).fill("5");
+  await expect(dialog(page)).toContainText("135 g · 283.4 kcal");
+  await fits(page);
+  await by(page,"使用这份营养").click();
+  await by(page,"添加到草稿").click();
+  await expect(confirm(page)).toBeEnabled();
+  await expect(ticket(page)).toContainText("283 kcal");
+  await fits(page);
+  await by(page,"编辑烤鸡腿（带皮）").click();
+  await dialog(page).getByLabel("食物名称").fill("家常鸡腿");
+  await dialog(page).getByLabel("热量 (kcal)").fill("234");
+  await dialog(page).getByLabel("做法与备注").fill("这次按称过的份量");
+  await dialog(page).getByLabel("餐次").selectOption("dinner");
+  await fits(page);
+  await by(page,"更新草稿").click();
+  await expect(confirm(page)).toBeEnabled();
+  await expect(ticket(page)).toContainText("234 kcal");
+  await by(page,"撤销").click();
+  await expect(ticket(page)).toContainText("283 kcal");
+  const weight = page.getByLabel("烤鸡腿（带皮）克重");
+  await weight.fill("270"); await weight.blur();
+  await expect(confirm(page)).toBeEnabled();
+  await expect(ticket(page)).toContainText("567 kcal");
+  await page.reload();
+  await expect(confirm(page)).toBeEnabled();
+  await expect(weight).toHaveValue("270");
+  await by(page,"重置").click();
+  await expect(weight).toHaveValue("135");
+  expect(await entries(page)).toHaveLength(0);
+  await page.getByLabel("烤鸡腿（带皮）要加入菜名词表吗？").selectOption("fix");
+  await confirm(page).click();
+  await expect(ticket(page)).toHaveCount(0);
+  const saved = await entries(page);
+  expect(saved).toHaveLength(1);
+  expect(saved[0].nutrition.kcal).toBe(283.4);
+  expect(saved[0].catalog.discard).toBe(50);
+  expect(calls).toEqual([]);
+});
+
+test("照片草稿 · 手改后追问带上最新版，刷新重置不再识图", async ({ page }) => {
+  await begin(page, 20, 390);
+  let turns = 0;
+  page.on("request", r => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/v2/turns") turns++;
+  });
+  const file = await page.screenshot({ type:"jpeg", clip:{x:4,y:4,width:50,height:50} });
+  await page.getByLabel("选择图片").setInputFiles({ name:"fixture.jpg", buffer:file, mimeType:"image/jpeg" });
+  await expect(page.getByLabel("移除照片")).toBeVisible();
+  await input(page).fill("核对烤鸡腿");
+  await by(page, "发送").click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(confirm(page)).toBeEnabled();
+  await expect(ticket(page)).toContainText("411 kcal");
+  await fits(page);
+  const grams = page.getByLabel("去皮烤鸡腿克重");
+  await grams.fill("125");
+  await input(page).fill("鸡腿旁边是番茄，不是米饭");
+  await by(page, "发送").click();
+  await expect(rows(page).last()).toContainText("番茄");
+  await expect(grams).toHaveValue("125");
+  await expect(confirm(page)).toBeEnabled();
+  await page.reload();
+  await expect(grams).toHaveValue("125");
+  await expect(by(page,"查看第 1 张照片")).toBeVisible();
+  await by(page,"重置").click();
+  await expect(confirm(page)).toBeEnabled();
+  await expect(grams).toHaveValue("150");
+  await expect(rows(page).last()).toContainText("米饭");
+  await expect(ticket(page)).toContainText("411 kcal");
+  expect(turns).toBe(2);
+  expect(await entries(page)).toEqual([]);
+  await by(page,"放弃草稿").click();
+  await expect(ticket(page)).toHaveCount(0);
+});
+
+test("手动草稿 · 自填营养、复制、移除、撤销、改餐次和改日期", async ({ page }) => {
+  await begin(page,21,1280);
+  await by(page,"查热量 · 手动记").click();
+  await by(page,"手动填写").click();
+  await dialog(page).getByLabel("食物名称").fill("汤面");
+  await dialog(page).getByLabel("热量 (kcal)").fill("320");
+  await dialog(page).getByLabel("蛋白质 (g)").fill("18");
+  await dialog(page).getByLabel("份量").pressSequentially("200");
+  await expect(dialog(page).getByLabel("热量 (kcal)")).toHaveValue("320");
+  await dialog(page).getByLabel("做法与备注").fill("汤喝一半");
+  await by(page,"添加到草稿").click();
+  await expect(confirm(page)).toBeEnabled();
+  await ticket(page).locator(".basis summary").click();
+  await by(page,"复制一份").click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(ticket(page)).toContainText("640 kcal");
+  await by(page,"移除汤面").last().click();
+  await by(page,"添加").click();
+  await by(page,"米饭").click();
+  await dialog(page).locator(".food-hit").first().click();
+  await by(page,"使用这份营养").click();
+  await by(page,"添加到草稿").click();
+  await expect(ticket(page)).toContainText("470 kcal");
+  await page.getByLabel("草稿餐次").selectOption("lunch");
+  await by(page,"日期").click();
+  await page.getByLabel("用餐日期").fill("2026-09-02");
+  await expect(ticket(page)).toContainText("2026-09-02");
+  await by(page,"撤销").click();
+  await expect(ticket(page)).toContainText("今天");
+  await by(page,"收起").click();
+  await fits(page);
+  await by(page,"移除熟米饭").click();
+  await expect(confirm(page)).toBeEnabled();
+  await by(page,"移除汤面").click();
+  await expect(ticket(page)).toHaveCount(0);
+  await by(page,"撤销移除").click();
+  await confirm(page).click();
+  await expect(ticket(page)).toHaveCount(0);
+  const saved = await entries(page);
+  expect(saved).toHaveLength(1);
+  expect(saved[0].nutrition.protein).toBe(18);
+  expect(saved[0].nutrition.fat).toBeNull();
+  expect(saved[0].note).toBe("汤喝一半");
+});
+
+test("烤鸡腿信息不足时可直接选做法且不动原账", async ({page})=>{
+  await begin(page, 22, 375);
+  await input(page).fill("午餐带骨烤鸡腿150克");
+  await by(page,"发送").click();
+  await expect(ticket(page)).toContainText("热量未知");
+  await by(page,"核对做法 带骨烤鸡腿").click();
+  await dialog(page).locator(".food-hit").filter({hasText:"去皮"}).first().click();
+  await expect(by(page,"使用这份营养")).toBeDisabled();
+  await dialog(page).getByLabel("骨头或剩余 (g)").fill("50");
+  await expect(dialog(page)).toContainText("100 g · 174 kcal");
+  await by(page,"使用这份营养").click();
+  await by(page,"更新草稿").click();
+  await expect(confirm(page)).toBeEnabled();
+  await expect(ticket(page)).toContainText("174 kcal");
+  await by(page,"重置").click();
+  await expect(ticket(page)).toContainText("热量未知");
+  await expect(page.getByLabel("带骨烤鸡腿克重")).toHaveValue("150");
+  expect(await entries(page)).toHaveLength(0);
+});
+
+test("草稿冲突 · 前台恢复保留本页手改，另存后只确认最新份量", async ({page}) => {
+  await begin(page, 23, 390);
+  await by(page,"查热量 · 手动记").click();
+  await by(page,"米饭").click();
+  await dialog(page).locator(".food-hit").first().click();
+  await by(page,"使用这份营养").click();
+  await by(page,"添加到草稿").click();
+  await expect(confirm(page)).toBeEnabled();
+  await by(page,"编辑熟米饭").click();
+  await dialog(page).getByLabel("份量").fill("222");
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await expect(confirm(other)).toBeEnabled();
+  const elsewhere = other.getByLabel("熟米饭克重");
+  await elsewhere.fill("130"); await elsewhere.blur();
+  await expect(ticket(other)).toContainText("195 kcal");
+  await expect(confirm(other)).toBeEnabled();
+  await page.bringToFront();
+  const refresh = page.waitForResponse(r => r.url().includes("/api/v2/tasks?day="));
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await refresh;
+  await expect(dialog(page).getByLabel("份量")).toHaveValue("222");
+  await by(page,"更新草稿").click();
+  await expect(by(page, "取回服务器版本")).toBeVisible();
+  await expect(confirm(page)).toBeDisabled();
+  await by(page, "另存为新草稿").click();
+  await expect(confirm(page)).toBeEnabled();
+  const grams = page.getByLabel("熟米饭克重");
+  await expect(grams).toHaveValue("222");
+  expect(await entries(page)).toHaveLength(0);
+
+  // Hold the first POST response while a second complete edit reaches the UI.
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/v2/proposals", async route => {
+    const response = await route.fetch();
+    await hold;
+    await route.fulfill({response});
+  }, {times:1});
+  const pending = page.waitForRequest("**/api/v2/proposals");
+  await grams.fill("140"); await grams.blur();
+  await pending;
+  await grams.fill("160"); await grams.blur();
+  await expect(confirm(page)).toBeDisabled();
+  release();
+  await expect(confirm(page)).toBeEnabled();
+  await expect(ticket(page)).toContainText("240 kcal");
+
+  // A temporary outage leaves the complete local draft usable and retryable.
+  await page.route("**/api/v2/proposals", route => route.fulfill({
+    status: 503, json: {error: "暂时无法同步"},
+  }), {times:1});
+  await grams.fill("162"); await grams.blur();
+  await expect(by(page, "重试同步")).toBeVisible();
+  await expect(confirm(page)).toBeDisabled();
+  await expect(grams).toHaveValue("162");
+  await by(page, "重试同步").click();
+  await expect(confirm(page)).toBeEnabled();
+  await expect(ticket(page)).toContainText("243 kcal");
+  await confirm(page).click();
+  await expect(ticket(page)).toHaveCount(0);
+  const saved = await entries(page);
+  expect(saved).toHaveLength(1);
+  expect(saved[0].amount).toBe(162);
+  await other.close();
+});

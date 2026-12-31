@@ -7,6 +7,7 @@ from agent_core.contracts import Fault, Output
 
 from ..agent.intent import DraftIntent, EditIntent, Sample
 from ..context import MEALS, encode
+from ..domain.draft import preserve_edits, visible
 from ..infrastructure.conversation import exchange
 from .proposals import attach, prepare
 
@@ -100,17 +101,25 @@ def meal_output(scope, execution, fields, photos, data):
         out.workspace["summary"] = out.display["reply"]
         reply = "拟修改 · " + out.display["reply"]
     elif details.get("foods") and not readonly:
-        previous = task.workspace.get("draft") if execution.resized_draft else None
+        bound = task.workspace.get("draft")
+        previous = bound if execution.resized_draft else None
+        if bound and not previous:
+            details["foods"] = preserve_edits(bound, details["foods"], ask)
+        names = {food["name"] for food in details["foods"]}
         draft = DraftIntent(
             day=previous["day"] if previous else fields.get("targetDay", fields["day"]),
             meal=previous["meal"]
             if previous
             else fields.get("selectedMeal", fields.get("draftMeal", "lunch")),
-            choices=previous["choices"] if previous else [],
+            choices=[c for c in bound["choices"] if c["name"] in names]
+            if bound
+            else [],
             foods=details["foods"],
             sample=sample_for(user, fields, photos, task, execution),
         )
-        out = prepare(user, window, draft=draft, details=details)
+        out = prepare(
+            user, window, draft=draft, details=details, workspace=task.workspace
+        )
     else:
         if readonly:
             details.update(foods=[], action="keep", offers=[])
@@ -140,9 +149,9 @@ def meal_output(scope, execution, fields, photos, data):
         if execution.route and more and (held := pending.get("draft")):
             # A clarification invalidates the old confirmation. Restore the
             # visible draft on reload without exposing its private sample.
-            details["heldDraft"] = {
-                k: held[k] for k in ("day", "meal", "foods", "choices")
-            }
+            details["heldDraft"] = visible(held)
+            if first := pending.get("originalDraft"):
+                details["originalDraft"] = visible(first)
         out = Output(
             kind="question" if more else "answer",
             display=details,

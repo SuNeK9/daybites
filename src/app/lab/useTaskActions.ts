@@ -11,6 +11,7 @@ import { DuplicateWarning } from "@/lib/meal-duplicates";
 
 type Props = {
   day: string; active: boolean; busy: boolean; draft?: DraftSpec;
+  editing: () => boolean;
   restore: (display?: TaskDisplay)=>void;
   error: (message:string)=>void;
   progress: (message:string)=>void;
@@ -51,9 +52,16 @@ export function useTaskActions(props:Props) {
   const chain=useRef<Promise<unknown>>(Promise.resolve());
   const [persisted,setPersisted]=useState("");
   const visibleKey=signature(draft);
+  const [failure,failed]=useState<{key:string;conflict:boolean;message:string}>();
+  const [attempt,retry]=useState(0);
+  function syncError(e:unknown,key:string) {
+    failed({key,conflict:e instanceof TaskError && e.status===409,
+      message:e instanceof Error ? e.message : "草稿未同步。"});
+  }
 
   function bind(task?:RuntimeTask,key="",restore=false) {
     revision.current++;
+    failed(undefined);
     current.current=task;
     select(task);
     synced.current=key;
@@ -103,9 +111,13 @@ export function useTaskActions(props:Props) {
     }
     setFeatures(caps.features??[]);
     setEnabled(caps.commit && ["meal","edit","save"].every(k=>caps.kinds.includes(k)));
-    const start=revision.current;
+    const start=revision.current, before=signature(latest.current.draft);
+    // A foreground refresh may race with the debounce, a pending POST or an open editor.
+    // A server conflict is resolved explicitly, without erasing unsent local edits.
+    const changed=()=>api!==channel.current || start!==revision.current ||
+      latest.current.editing() || before!==signature(latest.current.draft) || (!!before&&before!==synced.current);
     const list=await api.active();
-    if(api!==channel.current || start!==revision.current || latest.current.busy)return;
+    if(changed() || latest.current.busy)return;
     const focus=list.tasks.find(t=>t.taskId===list.focus);
     const waiting=list.tasks.filter(t=>t!==focus && actionable(t));
     stash(waiting);
@@ -117,7 +129,7 @@ export function useTaskActions(props:Props) {
       latest.current.progress("正在恢复上次识别");
       try{
         const finished=await api.wait(focus,stage=>{if(api===channel.current)latest.current.progress(stage)});
-        if(api===channel.current && start===revision.current){
+        if(!changed()){
           if(finished.result.display?.preserveTask)await reload();
           else bind(actionable(finished)?finished:undefined,signature(finished.result.display),true);
           if(finished.result.display)latest.current.saved(finished.result.display);
@@ -160,11 +172,11 @@ export function useTaskActions(props:Props) {
     const timer=setTimeout(()=>{
       setSyncing(true);
       void sync(draft).catch(e=>{
-        if(!stale)latest.current.error((e as Error).message);
+        if(!stale)syncError(e,visibleKey);
       }).finally(()=>{if(!stale)setSyncing(false)});
     },140);
     return ()=>{stale=true;clearTimeout(timer);setSyncing(false)};
-  },[active,busy,day,visibleKey,enabled,persisted]);
+  },[active,busy,day,visibleKey,enabled,persisted,attempt]);
 
   // Only acknowledge a revision after React rendered its exact contents.
   const ref=selected?.result.proposal;
@@ -178,12 +190,28 @@ export function useTaskActions(props:Props) {
     const frame=requestAnimationFrame(()=>{
       void api.present(selected,activate).then(result=>{
         if(stale||api!==channel.current||current.current?.version!==selected.version)return;
-        activateNext.current=false;seen.current=result;publish(result);
+        failed(undefined);activateNext.current=false;seen.current=result;publish(result);
         if(selected.result.display?.routingVersion)routeEvent("presented");
-      }).catch(e=>{if(!stale)latest.current.error((e as Error).message)});
+      }).catch(e=>{
+        if(stale)return;
+        if(visibleKey)syncError(e,visibleKey);
+        else latest.current.error((e as Error).message);
+      });
     });
     return ()=>{stale=true;cancelAnimationFrame(frame)};
-  },[active,busy,visible,ref,selected,day]);
+  },[active,busy,visible,ref,selected,day,attempt,visibleKey]);
+
+  async function recover(action:"retry"|"server"|"copy") {
+    if(!draft || !failure || failure.key!==visibleKey || busy || syncing)return;
+    failed(undefined);
+    if(action==="retry"){retry(n=>n+1);return;}
+    latest.current.progress("正在同步草稿");
+    try {
+      if(action==="copy")await sync(draft,undefined,true);
+      await reload();
+    } catch(e) { syncError(e,visibleKey); }
+    finally { latest.current.progress(""); }
+  }
 
   async function run(form:FormData, fresh:boolean, signal:AbortSignal, progress:(s:string)=>void) {
     const api=client();
@@ -287,6 +315,7 @@ export function useTaskActions(props:Props) {
     bind(t,signature(t.result.display),true);
   }
   return { connect, reload, enabled, features, selected, others, run, sync, edit, confirm, discard, resume, park,
+    failure:failure?.key===visibleKey?failure:undefined, recover,
     managing: enabled || !!selected, ready: !!shown && visible && shown.proposalId===ref?.proposalId,
     syncing, activeEdit:selected?.result.display?.operation==="edit"?selected.result.display:undefined,
   };

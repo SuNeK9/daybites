@@ -101,7 +101,9 @@ def create_app(
             )
         return result
 
-    from . import registration
+    from . import catalog, registration
+
+    catalog.register(app, store, token)
 
     mode = registration.parse_registration_mode(registration_mode)
     if mode == "approval":

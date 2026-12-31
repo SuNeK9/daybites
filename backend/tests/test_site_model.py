@@ -194,3 +194,34 @@ def test_bad_environment_disables_only_recognition(site, monkeypatch, secret):
     assert c.get(URL).json()["invalidEnvironment"]
     assert c.get(URL).json()["provider"] is None
     assert c.put(URL, json=CONFIG).status_code == 409
+
+
+def test_food_catalog_without_any_model_survives_restart(site):
+    from test_runtime_web import assert_confirmed, draft, path, propose
+
+    store, _, member = site
+    flags = {
+        "runtime_assignment": "v2",
+        "v2_enabled_kinds": ["query", "meal", "save", "edit"],
+        "v2_commit_enabled": True,
+        "v2_policy_version": "v2.continuity.portions.evidence.nutrition.routing",
+    }
+    c = login(create_app(store, runtime_config=flags), member)
+    assert c.get(SESSION).json()["account"]["modelProvider"] is None
+    ask = c.post(TURNS, data=query(text="去皮烤鸡腿150克热量"))
+    assert "261" in ask.raise_for_status().json()["result"]["display"]["reply"]
+    task = c.post(TURNS, data=query(kind="meal", text="带骨烤鸡腿200克")).raise_for_status().json()
+    assert task["result"]["display"]["foods"][0]["weight"] == "bone_in"
+    response = c.post("/api/food-catalog", json={"portion":{
+        "code":"us:172380", "gross":200, "discard":50
+    }}).raise_for_status().json()
+    revised = propose(c, draft(response["food"], parent=task))
+    c.close()
+    other = login(create_app(Sandbox(store.path.parent, create=False), runtime_config=flags), member)
+    assert other.get(LEDGER).json()["entries"] == []
+    resumed = other.get(path(revised)).raise_for_status().json()
+    assert resumed["result"]["display"]["originalDraft"]["foods"][0]["amount"] == 200
+    assert_confirmed(other, resumed)
+    entries = other.get(LEDGER).json()["entries"]
+    assert len(entries) == 1 and entries[0]["nutrition"]["kcal"] == 261
+    assert other.get(SESSION).json()["account"]["quota"]["used"] == 0

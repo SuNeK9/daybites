@@ -12,11 +12,13 @@ import { receiptMove, dayCommand, dayIntent, dayShortcuts, mealName, type DayCha
 import { ChatPhotos } from "./ChatPhotos";
 import { DuplicateReview } from "./DuplicateReview";
 import { checkMeal, DuplicateWarning } from "@/lib/meal-duplicates";
-import { DraftSummary } from "./DraftSummary";
+import { DraftEditor } from "./DraftEditor";
+import { FoodEditor } from "./FoodEditor";
+import { useDraftHistory, visibleDraft, type Snapshot } from "./useDraftHistory";
 import { GoalBars } from "@/components/journal/GoalBars";
 import { TodayMeals } from "./TodayMeals";
 import { HelpDialog } from "./HelpDialog";
-import {quickQuestions,foodBasis,sanityCheck} from "@/lib/meal-assist";
+import {quickQuestions} from "@/lib/meal-assist";
 import { requestRecognition, recognitionError } from "@/client/recognition-response";
 import type {Product,Measure} from "@/lib/journal";
 import { scoopHabit, type ScoopContext } from "@/lib/scoop-habit";
@@ -26,7 +28,7 @@ import { applyMealLabels } from "@/lib/meal-label";
 import { planTurn, routeEvent } from "@/client/turn-routing";
 import { requestId } from "@/client/request-id";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, X, Check, LoaderCircle } from "lucide-react";
+import { ChevronDown, X, Search, LoaderCircle } from "lucide-react";
 import { providerNames, type ModelProvider } from "@/lib/site-model";
 import type { JournalApi } from "@/lib/contracts";
 import { compressImage } from "@/client/photos";
@@ -34,7 +36,6 @@ import {
 
   offsetDay,
   meals,
-  nextAmount,
   type Meal,
   type Food,
   type LedgerView,
@@ -56,6 +57,7 @@ import {
 import { dateAnswer, draftDate, localDay, mealDate, mentionsMeals } from "@/lib/meal-date";
 import { useLocalDay } from "@/client/use-local-day";
 import "./lab.css";
+import "./editable-draft.css";
 
 import { feedbackDraft, missingPhotoFood, reviewPhoto, photoRetry, replyText, contextLimit, editDraft, snapshot, mergeTurns, type Turn } from "@/lib/chat-window";
 
@@ -134,22 +136,31 @@ export default function Chat({
     recovered && recovered.change.day === today && !draft.length && turns.at(-1)?.id === recovered.turnId
       ? recovered : undefined;
   const sample = useRef<{epoch:string;text:string;corrections?:string[];manualEdits?:string[];hasImages:boolean;corrected:boolean;usedModel:boolean} | undefined>(undefined);
+  const [editingRow, setEditingRow] = useState<{ index: number; base: Food[]; window: string; lookup: boolean }>();
+  const [removed, setRemoved] = useState<{ draft: Snapshot; window: string }>();
   const draftSpec:DraftSpec|undefined=draft.length?{
     day:draftDay,meal,foods:draft,
-    choices:candidates.flatMap(({name})=>choices.get(name)?[{name,fix:choices.get(name)==="fix"}]:[]),
+    choices:candidates.flatMap(({name}) => {
+      const matches = draft.filter(x => normalized(x.name) === normalized(name));
+      const choice = choices.get(name);
+      if (choice === "fix" && (matches.length !== 1 || !dishSample(matches[0]))) return [];
+      return choice ? [{name, fix: choice === "fix"}] : [];
+    }),
     sample:sample.current?.epoch===view?.contributionEpoch?sample.current:undefined,
   }:undefined;
+  const timeline = useDraftHistory(today, draftSpec);
   function mergeDisplay(data:TaskDisplay){
     const turn=data.exchange;
     if(turn && turn.day===localDay())setTurns(t=>mergeTurns(t,[turn],turn.day));
   }
   const tasks=useTaskActions({day:today,active,busy:!!busy,draft:draftSpec,progress:setBusy,error:setError,
+    editing:()=>editingRow?.window===today || !!dock.current?.querySelector(".ticket input:focus"),
     saved:mergeDisplay,
     restore(d){
       setPendingEdit(undefined);setTransfer(undefined);setRecovered(undefined);
       const savedDraft=d?.heldDraft??(d?.operation==="save"?d:undefined);
       if(savedDraft?.foods?.length){
-        change(savedDraft.foods,true);
+        change(savedDraft.foods, true, d?.originalDraft);
         setDraftDay(savedDraft.day??"");setMeal(savedDraft.meal??"lunch");
         setQuestion(d?.question);
         setChoices(new Map(savedDraft.choices?.map(c=>[c.name,c.fix?"fix":"name"])));
@@ -250,7 +261,11 @@ export default function Chat({
       .then(r=>{if(!r.ok) throw Error();})
       .catch(()=>setError("本轮对话未同步，账本状态请以今日目标为准。"));
   }
-  function change(items: Food[], initial = false) {
+  function change(items: Food[], initial = false, origin?: Snapshot, replay = false) {
+    setEditingRow(undefined);
+    setRemoved(undefined);
+    if (initial || !items.length) timeline.begin(origin);
+    else if (!replay) timeline.remember();
     if (!items.length || initial) setChoices(new Map());
     if (!items.length) {sample.current = undefined;scoop.current=undefined;}
     else if (!initial && sample.current) sample.current.corrected = true;
@@ -262,6 +277,46 @@ export default function Chat({
     setDraft(items);
     if (!items.length) setDraftDay("");
   }
+  function replayDraft(next?: Snapshot) {
+    if (!next) return;
+    change(next.foods, false, undefined, true);
+    setChoices(new Map(next.choices.map(c => [c.name, c.fix ? "fix" : "name"])));
+    setDraftDay(next.day);
+    setMeal(next.meal);
+    setQuestion(undefined);
+    setError("");
+    sample.current?.manualEdits?.push("恢复草稿");
+  }
+  function openFood(index: number, lookup = false) {
+    setOpenDay("");
+    setEditingRow({ index, base: pending, window: today, lookup });
+  }
+  async function editFoods(foods: Food[], note: string) {
+    if (busy || queuedCount || today !== localDay()) return;
+    if (!foods.length) {
+      if (tasks.managing) {
+        setBusy("移除最后一项");
+        try { await tasks.discard(); }
+        catch (e) { setError((e as Error).message); return; }
+        finally { setBusy(""); }
+      }
+      change([]);
+      if (draftSpec) setRemoved({ draft: visibleDraft(draftSpec), window: today });
+      return;
+    }
+    if (!draft.length) setDraftDay(today);
+    sample.current?.manualEdits?.push(note);
+    setError("");
+    setQuestion(undefined);
+    change(foods, !draft.length);
+  }
+  function abandon() {
+    if (tasks.managing) { void discardTask("放弃草稿"); return; }
+    change([]);
+    setHabitOffer(undefined);
+    append("放弃草稿", "已清空草稿，账本未变。");
+    setError("");
+  }
   function reassignDraft(selected: Meal) {
     if (groups.length > 1) {
       setError("草稿包含多餐，请在菜名上方分别选择餐次。");
@@ -272,6 +327,7 @@ export default function Chat({
     return true;
   }
   function chooseDay(day:string, raw?:string) {
+    timeline.remember();
     setDraftDay(day);
     setFolded(false);
     setReview(undefined);
@@ -620,6 +676,7 @@ export default function Chat({
         sample.current.corrections?.push(raw);
       }
 
+      if (!correction && !timeOnly && !timing) timeline.remember();
       setDraftDay(chosenDay);
       id.current = requestId();
       setText("");
@@ -798,7 +855,7 @@ export default function Chat({
         }
         if(portion?.offer)setMeasure(portion.context.ratio);
         else if(!base.length || (measure && !next.some(f=>f.name===measure.name)))setMeasure(undefined);
-        change(next,!base.length);
+        change(next, !base.length, serverDisplay?.originalDraft);
       } else if (draft.length) {
         setFolded(true);
       }
@@ -847,7 +904,7 @@ export default function Chat({
         {
           kind: "save",
           handledReferences:true,
-          dishChoices:candidates.flatMap(({name})=>choices.get(name)?[{name,fix:choices.get(name)==="fix"}]:[]),
+          dishChoices:draftSpec?.choices ?? [],
           contribution: sample.current?.epoch === view.contributionEpoch ? sample.current : undefined,
           day,
           meal,
@@ -918,7 +975,7 @@ export default function Chat({
         resize();
       }, 350);
     }
-    const notice = dock.current?.querySelector("small");
+    const notice = dock.current?.querySelector<HTMLElement>(":scope > small");
     function applyViewport() {
       if (!home) return;
       const covered = Math.max(0, Math.max(restingHeight, window.innerHeight) - height);
@@ -1073,9 +1130,9 @@ export default function Chat({
     const el = editor.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = Math.min(116, el.scrollHeight) + "px";
+    el.style.height = !el.value && draft.length && !focused ? "30px" : Math.min(116, el.scrollHeight) + "px";
   }
-  useLayoutEffect(fitEditor, [text, focused, active, compressing, photos.length, voicing]);
+  useLayoutEffect(fitEditor, [text, focused, active, compressing, photos.length, voicing, draft.length]);
   const expanded =
     focused || compressing || (voicing && !!text) || photos.length > 0 || text.includes("\n") || text.length > 12;
   const groups = meals.map(m => ({ ...m, items: draft.filter(f => (f.mealHint ?? meal) === m.id) }))
@@ -1091,6 +1148,13 @@ export default function Chat({
           onBusy={setSendingFeedback}
           onSent={() => { if (feedback.fromChat) { setText(""); clearPhotos(); } }} />
       </Sheet>}
+    {active && view && editingRow?.window === today && editingRow.base === pending && !busy &&
+      <FoodEditor initial={draft[editingRow.index]} lookup={editingRow.lookup} meal={meal} view={view}
+        close={() => setEditingRow(undefined)} apply={food => {
+          const i = editingRow.index;
+          const next = i < 0 ? [...draft, food] : draft.map((f, j) => i === j ? food : f);
+          void editFoods(next, (i < 0 ? "添加" : "编辑") + food.name);
+        }} />}
     {active && review && draft.length > 0 &&
       <DuplicateReview day={review.day} meal={meal} warning={review.warning}
         close={() => { setReview(undefined); setFolded(false); if (review.command) setText(""); }}
@@ -1102,7 +1166,7 @@ export default function Chat({
           const skip = new Set(review.warning.pairs.map(pair => pair.index));
           const remaining = draft.filter((_, i) => !skip.has(i));
           draft.forEach((food,i)=>{if(skip.has(i)) sample.current?.manualEdits?.push("移除"+food.name);});
-          change(remaining);
+          void editFoods(remaining, "移除疑似重复项");
           if (review.command) setText("");
           append("移除疑似重复项", remaining.length ? "其他菜品仍待确认。" : "已清空草稿，原记录未改动。", remaining);
         }} />}
@@ -1146,111 +1210,13 @@ export default function Chat({
             append("", message + "，今日已记 " + total(recorded(next)) + " kcal。");
           }} />}
       </div>
-      {draft.length > 0 && (
-        <aside className="ticket" aria-label="待确认草稿">
-          <DraftSummary foods={draft} date={draftDay === today ? "今天" : draftDay || "待选日期"}
-            folded={folded || focused} toggle={() => {
-              editor.current?.blur();
-              setFolded(!(folded || focused));
-            }} />
-          {!folded && !focused && <>
-            {!draftDay && <fieldset className="date-question" disabled={!!busy}>
-              <legend>这餐是哪天吃的？</legend>
-              <button onClick={()=>chooseDay(offsetDay(today,-1))}>昨天（{offsetDay(today,-1).slice(5)}）</button>
-              <button onClick={()=>chooseDay(today)}>今天（{today.slice(5)}）</button>
-            </fieldset>}
-            <fieldset className="draft-items" disabled={!!busy}>
-            {draft.map((f, i) => (
-              <div className="item" key={i + f.name}>
-                <div>
-                  {draft.length > 1 && (groups.length > 1 || f.mealHint) && <select aria-label={f.name + "的餐次"} value={f.mealHint ?? meal}
-                    onChange={e => {
-                      const nextMeal = e.target.value as Meal;
-                      sample.current?.manualEdits?.push(f.name+"移至"+mealName(nextMeal));
-                      change(draft.map((x,j) => i === j ? { ...x, mealHint: nextMeal } : x));
-                    }}>
-                    {meals.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-                  </select>}
-                  <b>{f.name}</b>
-                  {duplicates.some(pair => pair.index === i) && <span className="duplicate-flag">可能重复</span>}
-                  <details className="basis"><summary>{foodBasis(f)}</summary>
-                    <small>{f.note}{f.source === "label" && !f.fromLibrary && " · 确认记餐不会自动入库"}</small></details>
-                  {candidates.some(d=>d.name===f.name) && draft.findIndex(x=>x.name===f.name)===i &&
-                    <label className="dish-question">加入词表？<select className="dish-choice" aria-label={f.name+"要加入菜名词表吗？"} value={choices.get(f.name)??""}
-                      onChange={e=>{setChoices(new Map(choices).set(f.name,e.target.value));id.current=requestId();}}>
-                      <option value="">仅记这餐</option>
-                      <option value="name">加入词表</option>
-                      {dishSample(f) && draft.filter(x=>normalized(x.name)===normalized(f.name)).length===1 &&
-                        <option value="fix">加入并固定做法</option>}
-                    </select></label>}
-                  {sanityCheck(f)&&<small className="check-note">{sanityCheck(f)}</small>}
-                </div>
-                <AmountInput
-                  food={f}
-                  commitAmount={n=>sample.current?.manualEdits?.push(f.name+"改为"+n+f.unit)}
-                  update={(n) =>
-                    change(
-                      draft.map((x, j) => (j === i ? nextAmount(x, n) : x)),
-                    )
-                  }
-                />
-                {f.unit === "g" ? "克" : f.unit}
-                <span>
-                  {f.nutrition.kcal === null
-                    ? "–"
-                    : Math.round(f.nutrition.kcal)}{" "}
-                  kcal
-                </span>
-                <button
-                  aria-label={"移除" + f.name}
-                  onClick={() => {
-                    const left = draft.filter((_, j) => i !== j);
-                    sample.current?.manualEdits?.push("移除"+f.name);
-                    change(left);
-                    append("移除" + f.name, left.length ? "已更新草稿" : "已清空草稿", left);
-                  }}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            ))}
-            </fieldset>
-            <fieldset className="draft-actions" disabled={!!busy || !!queuedCount}>
-              <button
-                onClick={() => {
-                  if(tasks.managing){void discardTask("放弃草稿");return;}
-                  change([]);
-                  setHabitOffer(undefined);
-                  append("放弃草稿", "已清空草稿，账本未变。");
-                  setError("");
-                }}
-              >
-                放弃草稿
-              </button>
-              {groups.length === 1 && (
-                <select aria-label="草稿餐次" value={groups[0].id} onChange={event => {
-                  const selected = event.target.value as Meal;
-                  sample.current?.manualEdits?.push("整餐改为" + mealName(selected));
-                  reassignDraft(selected);
-                }}>
-                  {meals.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-                </select>
-              )}
-              <button className="confirm" disabled={!draftDay || (tasks.managing && !tasks.ready)} onClick={() => save()}>
-                <Check size={17} />
-                确认记入{groups.length > 1 ? groups.length + " 餐" : groups[0]?.label}
-              </button>
-            </fieldset>
-          </>}
-        </aside>
-      )}
       <div className="stream" ref={list} aria-live="polite">
-        {!turns.length && !letter && !suggestion && !inFlight && (
+        {!draft.length && !turns.length && !letter && !suggestion && !inFlight && (
           <div className="intro">
             <img src="/art/lunch.svg" alt="" width="124" />
             <h1>这顿吃了什么？</h1>
-            {provider === null && canConfigure ? (
-              <p>第一次使用？请先到「我的」<a href="#account">配置我的模型</a>。</p>
+            {provider === null ? (
+              <p>查热量和手动记餐无需密钥。{canConfigure && <>要用照片识别或对话，请先<a href="#account">配置我的模型</a>。</>}</p>
             ) : <p>拍张照，或说说吃了什么、吃了多少。</p>}
             <details><summary>常用问题</summary>
               {quickQuestions(view,prior).map(question => (
@@ -1338,12 +1304,38 @@ export default function Chat({
         )}
         {connectionError && <p role="alert">当天对话还没同步，请先核对待办。 <button type="button" className="reconnect" onClick={reconnect}>重新连接</button></p>}
         {error && <p role="alert">{error}</p>}
+        {tasks.failure && draftSpec && !busy && <aside className="library-question" role="alert">
+          <p>{tasks.failure.message} 本页修改已保留，尚未记入。</p>
+          <div className="row">{tasks.failure.conflict ? <>
+            <button className="secondary compact" onClick={() => void tasks.recover("server")}>取回服务器版本</button>
+            <button className="primary compact" onClick={() => void tasks.recover("copy")}>另存为新草稿</button>
+          </> : <button className="secondary compact" onClick={() => void tasks.recover("retry")}>重试同步</button>}</div>
+        </aside>}
       </div>
       <fieldset
         disabled={(!!task && !inFlight) || !view || !loaded}
         ref={dock}
         className={expanded ? "dock expanded" : "dock"}
       >
+        {draftSpec && <DraftEditor draft={draftSpec} today={today} duplicates={duplicates} candidates={candidates}
+          busy={!!busy || !!queuedCount} ready={!tasks.managing || tasks.ready} folded={folded || focused}
+          toggle={() => { editor.current?.blur(); setFolded(!(folded || focused)); }}
+          undo={timeline.canUndo ? () => replayDraft(timeline.undo()) : undefined}
+          reset={timeline.canReset ? () => replayDraft(timeline.reset()) : undefined}
+          edit={openFood} update={editFoods} choice={(name, value) => {
+            timeline.remember();
+            setChoices(new Map(choices).set(name, value));
+            id.current = requestId();
+          }} date={chooseDay} assign={selected => {
+            sample.current?.manualEdits?.push("整餐改为" + mealName(selected));
+            reassignDraft(selected);
+          }} discard={abandon} save={() => void save()} />}
+        {!draft.length && !edit && !tasks.activeEdit && !focused && !photos.length && !voicing && !inFlight &&
+          <div className="food-shortcuts">
+            {removed?.window === today && <button type="button" onClick={() => replayDraft(removed.draft)}>撤销移除</button>}
+            <button type="button" aria-haspopup="dialog" disabled={!!busy || !!queuedCount}
+              onClick={() => openFood(-1)}><Search size={14} />查热量 · 手动记</button>
+          </div>}
         {linkedPhoto && !photos.length && <button type="button" className="photo-linked" onClick={() => selectPhoto(undefined)}
           aria-label="取消引用原图">复查 · {linkedPhoto.ask.slice(0, 26)} <X size={14} /></button>}
         <Composer day={today} editor={editor} photos={photos} add={add}
@@ -1368,44 +1360,5 @@ export default function Chat({
       </fieldset>
     </div>
     </>
-  );
-}
-
-function AmountInput({
-  food, commitAmount,
-  update,
-}: {
-  food: Food;
-  commitAmount: (n:number)=>void;
-  update: (n: number) => void;
-}) {
-  const initialAmount = useRef(food.amount);
-  const [editing, setEditing] = useState<string | null>(null);
-  return (
-    <input
-      type="number"
-      inputMode="decimal"
-      step="any"
-      min="0.001"
-      max="50000"
-      aria-label={
-        food.name +
-        (food.unit === "g" ? "克重" : food.unit === "mL" ? "毫升数" : "份量")
-      }
-      value={editing ?? food.amount ?? ""}
-      onFocus={(e) => { initialAmount.current=food.amount; e.currentTarget.select(); }}
-      onChange={(e) => {
-        setEditing(e.target.value);
-        const n = e.target.valueAsNumber;
-        if (n >= 0.001 && n <= 50000 && n !== food.amount) update(n);
-      }}
-      onBlur={() => {
-        if(food.amount!==null && food.amount!==initialAmount.current) commitAmount(food.amount);
-        setEditing(null);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-      }}
-    />
   );
 }

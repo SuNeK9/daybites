@@ -373,7 +373,7 @@ body:has(.lab-shell[data-tab="home"]) {
   flex-direction: column;
   flex: 0 1 auto;
   min-height: 0;
-  max-height: min(49%, 410px);
+  max-height: min(52cqh, 432px);
   margin: 7px 0 5px;
   border-radius: 16px;
   padding: 0 10px;
@@ -427,8 +427,8 @@ body:has(.lab-shell[data-tab="home"]) {
   .draft-actions button, .draft-actions button.confirm { padding-inline: 6px; font-size: 13px; }
 }
 .bite:has(.ticket) .stream { min-height: min(12%,85px); }
-.bite.keyboard:has(.draft-items input:focus) .dock { display: none; }
-.bite.keyboard:has(.draft-items input:focus) .ticket { max-height: 73%; }
+.bite.keyboard:has(.draft-items input:focus) .dock > :is(.composer, small) { display: none; }
+.bite.keyboard:has(.draft-items input:focus) .ticket { max-height: 76cqh; }
 @media (max-height: 680px) {
   .bite:has(.ticket) .dock > small { display: none; }
   .bite .ticket { margin-block: 4px; }
@@ -544,8 +544,13 @@ dialog.chat-viewer {
 .lab-settings .dish-tabs button { padding: 4px 2px; font-size: clamp(12px, 3.5vw, 15px); }
 .lab-settings .dish-tabs button:nth-child(2) { flex: 1.3; }
 .dish-list .spread input, .dish-list .spread span { min-width: 0; flex: 1; }
-.draft-items .item select.dish-choice { margin: 4px 0 0; font-size: 13px; min-height: 30px; }
-.draft-items .dish-question { display: block; margin-top: 5px; font-size: 12px; color: #674508; }
+.draft-items .item select.dish-choice {
+  min-height: 28px; font-size: 12px; margin: 0; padding: 3px 4px;
+  background: #fff6d8; color: #714c10;
+}
+.draft-items .draft-extras { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
+.draft-items .draft-extras .basis[open] { flex-basis: 100%; }
+.draft-items .dish-question { min-width: 0; }
 .dish-editor { margin-top: 12px; font-size: 14px; }
 .dish-editor fieldset[hidden] { display:none; }
 .dish-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }

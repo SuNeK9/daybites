@@ -35,7 +35,7 @@ async def repair(pred, ctx, ask):
 async def supplement(foods, pred, state, ask):
     tasks = {}
     for i, food in enumerate(foods):
-        if food["source"] != "estimate" or pred.hasLabel:
+        if food["source"] != "estimate" or pred.hasLabel or food.get("catalog"):
             continue
         missing = [
             k

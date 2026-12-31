@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from ..context import MEALS, consult
-from ..portion import rescale
+from ..domain.draft import with_amount
 from ..schema import Request, Snapshot
 from ..tools import Session, records, resize
 from .clarification import Question, ask_for, question_from, ref_for, select_target
@@ -47,10 +47,12 @@ def resize_draft(draft, instruction, q):
         return None
     food = targets[0]
     n = compute(q, food)
-    if not n or food.get("basis") or food.get("fromLibrary"):
+    if not n:
         return None
-    rescale(food, n, "按本次份量调整")
-    food["explicitAmount"] = True
+    try:
+        foods[foods.index(food)] = with_amount(food, n)
+    except ValueError:
+        return None
     return {
         "action": "update",
         "foods": foods,

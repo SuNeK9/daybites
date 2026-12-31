@@ -350,7 +350,7 @@ export async function reconcile(
   let matched = false;
   const foods = await Promise.all(
     items.map(async (item) => {
-      if(item.differentRecipe || item.official || item.source === "label")return item;
+      if(item.differentRecipe || item.official || item.source === "label" || item.source === "manual" || item.catalog)return item;
       const old = draft.filter(
         (f) => f.name === item.name && f.unit === item.unit,
       );
@@ -359,7 +359,7 @@ export async function reconcile(
         !(old[0].partialSoup && item.partialSoup === false) &&
         old[0].amount &&
         item.amount &&
-        (old[0].fromLibrary || old[0].official || old[0].source === "manual" || old[0].source === "label")
+        (old[0].catalog || old[0].fromLibrary || old[0].official || old[0].source === "manual" || old[0].source === "label")
       ) {
         matched = true;
         return completeMeal(nextAmount(old[0], item.amount), item);

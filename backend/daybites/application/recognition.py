@@ -12,6 +12,7 @@ from ..agent.clarification import remember_question
 from ..agent.continuity import Continuation, reference, relocate
 from ..agent.dialogue import Dialogue
 from ..agent.evidence import indexed, metadata, observed, project
+from ..agent.food_reference import catalog_meal, reference_query
 from ..agent.legacy_followup import FAILED, continue_edit, is_reply, keep, retry_edit
 from ..agent.meal_plan import packaged_meal, parallel_meal
 from ..agent.routing import Route
@@ -31,7 +32,6 @@ from ..domain.journal import (
     uid,
 )
 from ..domain.nutrition import breakdown
-from ..domain.rice import reference_answer
 from ..harness import Harness, image_parts, messages
 from ..infrastructure.accounts import identity, purge, reserve, today
 from ..infrastructure.contributions import stage
@@ -163,7 +163,7 @@ def adapt(result, state, day):
             )
     result["offers"] = products
     for f in result["foods"]:
-        f["weight"] = "unknown"
+        f.setdefault("weight", "unknown")
         if not f.get("mealHint"):
             f.pop("mealHint", None)
         if f["source"] in ("library", "fixed"):
@@ -522,6 +522,8 @@ class MealRecognition:
         single = packaged_meal(
             self.req, self.state["products"], optimized="portions" in self.features
         )
+        if not single and self.form.get("consult") != "1":
+            single = catalog_meal(req, self.state)
         if not single:
             return None
         if self.route:
@@ -629,7 +631,7 @@ class Submission:
 
     def local_answer(self, state, features):
         text = self.form.get("text", "").strip()
-        if reply := reference_answer(text):
+        if reply := reference_query(text, state):
             return {"action": "keep", "reply": reply, "foods": []}
         can_summarize = (
             self.form.get("draft") in (None, "", "[]")

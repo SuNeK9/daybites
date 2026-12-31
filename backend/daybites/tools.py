@@ -8,6 +8,7 @@ from pydantic import Field, StrictBool, StrictInt
 from .context import encode, summary
 from .domain.rice import apply_reference
 from .domain.units import key, scaled
+from .infrastructure.catalog import catalog
 from .model import Call
 from .schema import Amount, Input, Meal, Nutrition, Snapshot
 
@@ -48,7 +49,10 @@ TOOLS = {
     "get_goals": ("查询目标和已确认习惯。", Input),
     "get_week": ("最近七天已知合计和缺失项。", Input),
     "search_history": ("按名称查历史，空查询取最近记录。", History),
-    "search_food_library": ("按名称或别名检索营养库。", Search),
+    "search_food_library": (
+        "按食物名、部位、做法和带皮情况查个人食品与本地食物库，参考项按可食部分每 100 克列出。",
+        Search,
+    ),
     "calculate_nutrition": ("按指定克重换算已记食物。", Scale),
     "propose_changes": ("一次预览所有改动，必须先查原行，不写账。", Batch),
 }
@@ -245,11 +249,25 @@ class Session:
                 )
             return days
         if name == "search_food_library":
-            return [
+            personal = [
                 p.model_dump()
                 for p in state.products
                 if any(key(args.query) in key(n) for n in [p.name, *p.aliases])
-            ][:10]
+            ]
+            personal.extend(
+                {
+                    "name": d.name,
+                    "source": "fixed",
+                    "per100": d.fixed.model_dump(),
+                    "recipe": d.recipe,
+                }
+                for d in state.dishes
+                if d.fixed and key(args.query) in key(d.name)
+            )
+            if not args.query.strip() or len(personal) >= 10:
+                return personal[:10]
+            refs = catalog().search(args.query, min(6, 10 - len(personal)))
+            return personal + [item.public() for item in refs]
         if name == "search_history":
             return [
                 r

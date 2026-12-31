@@ -91,7 +91,16 @@ export const researchSchema = z.object({
 });
 export type Research = z.infer<typeof researchSchema>;
 
+// An editable calculation basis, in grams. Keep it separate from user-entered totals.
+const ingredientGrams = z.number().finite().min(0).max(50_000).optional();
+export const catalogPortionSchema = z.object({
+  code: foodName, gross: quantity, discard: ingredientGrams, oil: ingredientGrams,
+  honey: ingredientGrams, sugar: ingredientGrams, salt: ingredientGrams, soy: ingredientGrams,
+});
+export type CatalogPortion = z.infer<typeof catalogPortionSchema>;
+
 export const foodSchema = z.object({
+  catalog: catalogPortionSchema.optional(),
   partialSoup: z.boolean().optional(),
   skipDish:z.boolean().optional(),
   differentRecipe:z.boolean().optional(),

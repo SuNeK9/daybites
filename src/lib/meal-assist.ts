@@ -29,7 +29,7 @@ export function quickQuestions(view?: LedgerView, prior?: LedgerView) {
   ];
 }
 export function foodBasis(f: Food) {
-  const source = f.official ? "官网数据" : f.note.startsWith("按固定做法") ? "固定做法" : f.fromLibrary
+  const source = f.catalog ? (f.catalog.code.startsWith("recipe:") ? "家常示例" : "食物库") : f.official ? "官网数据" : f.note.startsWith("按固定做法") ? "固定做法" : f.fromLibrary
     ? "个人食品库"
     : f.source === "label"
       ? "营养标签"

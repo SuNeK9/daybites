@@ -24,6 +24,30 @@ class Fixture:
             body = "米饭有一小碗，配菜是擂椒。"
         elif stage == "audit":
             body = {"ok": True}
+        elif stage == "meal" and isinstance(data, list) and "核对烤鸡腿" in text:
+            body = {
+                "action": "update",
+                "reply": "请核对鸡腿和米饭的可食重量。",
+                "photoText": "餐盘中的去皮烤鸡腿和熟米饭",
+                "foods": [
+                    {"name":"去皮烤鸡腿", "amount":150, "unit":"g", "kcal":230,
+                     "carbs":0, "fat":9, "protein":40, "fiberG":0, "sodiumMg":90},
+                    {"name":"米饭", "amount":100, "unit":"g", "kcal":120,
+                     "carbs":28, "protein":2, "fat":0.3, "fiberG":1, "sodiumMg":2},
+                ],
+            }
+        elif stage == "meal" and "鸡腿旁边是番茄" in text:
+            current = payload["草稿"]
+            assert current[0]["amount"] == 125 and current[0]["kcal"] == 217.5
+            body = {
+                "action": "update", "intent":{"kind":"draft"}, "reply":"已核对配菜。",
+                "foods": [
+                    {"name":"去皮烤鸡腿", "amount":150, "unit":"g", "kcal":230,
+                     "carbs":0, "fat":9, "protein":40, "fiberG":0, "sodiumMg":90},
+                    {"name":"番茄", "amount":80, "unit":"g", "kcal":14,
+                     "carbs":3, "protein":1, "fat":0.2, "fiberG":0.5, "sodiumMg":3},
+                ],
+            }
         elif stage == "meal" and isinstance(data, list):
             body = {
                 "action": "keep",

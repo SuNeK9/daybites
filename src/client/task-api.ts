@@ -26,6 +26,7 @@ export type TaskDisplay = {
   routingVersion?: 1;
   preserveTask?: boolean;
   heldDraft?: Pick<DraftSpec, "day" | "meal" | "foods" | "choices">;
+  originalDraft?: Pick<DraftSpec, "day" | "meal" | "foods" | "choices">;
   operation?: "save" | "edit";
   action?: "keep" | "update" | "clear";
   exchange?: Turn;
