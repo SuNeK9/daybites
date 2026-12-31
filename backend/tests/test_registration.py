@@ -3,12 +3,10 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from test_production import legacy
 
 from daybites.domain.journal import LedgerError
 from daybites.web import admin as admin_cli
 from daybites.web.app import create_app
-from daybites.web.production import profiles
 from daybites.web.storage import (
     Sandbox,
     admin_status,
@@ -32,7 +30,7 @@ def test_registration_mode_default_and_validation(tmp_path, monkeypatch):
         assert client.get("/api/session").json() == {"account": None}
         assert client.get("/api/registration").json() == {
             "registrationMode": "closed",
-            "officialUrl": "https://daybites.rzhou.dpdns.org/",
+            "officialUrl": "https://daybites.rzhou.dpdns.org/?apply=1",
         }
 
     monkeypatch.setenv("DAYBITES_OFFICIAL_URL", "off")
@@ -48,13 +46,14 @@ def test_registration_mode_default_and_validation(tmp_path, monkeypatch):
     with TestClient(create_app(store)) as client:
         assert client.get("/api/registration").json() == {
             "registrationMode": "closed",
-            "officialUrl": "https://daybites.rzhou.dpdns.org/",
+            "officialUrl": "https://daybites.rzhou.dpdns.org/?apply=1",
         }
 
     monkeypatch.setenv("DAYBITES_REGISTRATION_MODE", "  APPROVAL ")
     with TestClient(create_app(store)) as client:
         assert client.get("/api/registration").json() == {
-            "registrationMode": "approval"
+            "registrationMode": "approval",
+            "officialUrl": "https://daybites.rzhou.dpdns.org/?apply=1",
         }
 
     monkeypatch.setenv("DAYBITES_REGISTRATION_MODE", "open")
@@ -97,7 +96,7 @@ def test_closed_mode_blocks_new_but_keeps_pending_and_purge(tmp_path, monkeypatc
         assert v.get("/api/session").json() == {"account": None}
         assert v.get("/api/registration").json() == {
             "registrationMode": "closed",
-            "officialUrl": "https://daybites.rzhou.dpdns.org/",
+            "officialUrl": "https://daybites.rzhou.dpdns.org/?apply=1",
         }
 
         # Both valid and malformed payloads are rejected with 403 before validation or DB writes.
@@ -170,7 +169,8 @@ def test_approval_mode_requires_valid_admin_and_updates_dynamically(
         # Binding a valid admin immediately enables approval without restarting the app.
         set_admin(store, "alice")
         assert visitor.get("/api/registration").json() == {
-            "registrationMode": "approval"
+            "registrationMode": "approval",
+            "officialUrl": "https://daybites.rzhou.dpdns.org/?apply=1",
         }
         ok = visitor.post("/api/applications", json={"name": "访客", "note": "想用"})
         assert ok.status_code == 200 and ok.json()["code"]
@@ -203,12 +203,25 @@ def test_approval_mode_requires_valid_admin_and_updates_dynamically(
         assert visitor.get("/api/registration").json() == {"registrationMode": "closed"}
 
 
+def test_https_signup_uses_the_server_resolved_source(tmp_path, monkeypatch):
+    origin = "https://food.example.org"
+    monkeypatch.setenv("DAYBITES_PUBLIC_ORIGIN", origin)
+    store = Sandbox(tmp_path)
+    provision(store, "owner", admin=True)
+    app = create_app(store, registration_mode="approval")
+    form = {"name": "新成员", "note": "测试"}
+    with TestClient(app, base_url=origin) as client:
+        assert client.post("/api/applications", json=form).status_code == 403
+        for i in range(6):
+            headers = {"origin": origin, "cf-connecting-ip": f"192.0.2.{i}"}
+            result = client.post("/api/applications", json=form, headers=headers)
+            assert result.status_code == (200 if i < 5 else 429)
+
+
 def test_approval_and_restart(tmp_path, monkeypatch):
     store = Sandbox(tmp_path)
-    codes = {"本人": "x" * 32, "existing": "y" * 32}
-    monkeypatch.setenv("DAYBITES_INVITES", json.dumps(codes))
+    codes = {name: provision(store, name) for name in ("本人", "existing")}
     monkeypatch.setenv("DAYBITES_REGISTRATION_MODE", "approval")
-    profiles(store)
     migrate_legacy_admin(store)
     app = create_app(store)
     url = "/api/members"
@@ -216,7 +229,8 @@ def test_approval_and_restart(tmp_path, monkeypatch):
     with TestClient(app) as a, TestClient(app) as c, TestClient(app) as visitor:
         assert visitor.get(url).status_code == 401
         assert visitor.get("/api/registration").json() == {
-            "registrationMode": "approval"
+            "registrationMode": "approval",
+            "officialUrl": "https://daybites.rzhou.dpdns.org/?apply=1",
         }
         assert login(a, codes["本人"]).is_success
         assert login(c, codes["existing"]).is_success
@@ -261,21 +275,17 @@ def test_approval_and_restart(tmp_path, monkeypatch):
             assert a.post(
                 url, json={"id": target, "action": "disable", "revision": 1}
             ).is_success
-            profiles(store)
             assert client.get("/api/ledger").status_code == 401
             assert login(client, secret).status_code == 403
-            if client is c:
-                client.cookies.clear()
-                client.cookies.set(
-                    "daybites_session", legacy("existing", secret.encode())
-                )
-                assert client.get("/api/ledger").status_code == 401
-                client.cookies.clear()
             assert a.post(
                 url, json={"id": target, "action": "enable", "revision": 2}
             ).is_success
             assert client.get("/api/ledger").status_code == 401
             assert login(client, secret).is_success
+        # Re-open the existing site with no deployment-specific account list.
+        with TestClient(create_app(Sandbox(tmp_path))) as restarted:
+            assert login(restarted, code).json()["account"]["name"] == "新用户改"
+            assert login(restarted, codes["existing"]).json()["account"]["name"] == "existing改"
         rejected = apply("小白").json()["code"]
         rid = a.get(url).json()["pending"][0]["id"]
         assert a.post(url, json={"id": rid, "action": "reject"}).is_success
@@ -292,7 +302,7 @@ def test_two_instances_isolated_and_mode_switch_preserves_sessions(tmp_path):
     open_admin = provision(store_open, "owner2", admin=True)
 
     app_closed = create_app(store_closed, registration_mode="closed")
-    app_open = create_app(store_open, registration_mode="approval")
+    app_open = create_app(store_open, registration_mode="approval", official_url="off")
 
     with (
         TestClient(app_closed) as c1,

@@ -87,7 +87,6 @@ def main():
             "tests/test_feedback.py",
             "tests/e2e_provider.py",
             "../evals",
-            "../scripts/windows",
         ],
         directory=BACKEND,
     )

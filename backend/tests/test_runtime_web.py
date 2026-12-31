@@ -387,6 +387,17 @@ def test_concurrent_two_confirmations(writable):
     assert len(c.get(LEDGER).json()["entries"]) == 1
 
 
+def test_reference_question_uses_site_rice_estimate_without_rewriting_history(writable):
+    c, _, _, _, _, calls = writable
+    c.post(LEDGER, json=save(item())).raise_for_status()
+    result = (
+        c.post(TURNS, data=query(text="200克米饭多少热量？")).raise_for_status().json()
+    )
+    assert "300 千卡" in result["result"]["display"]["reply"]
+    assert c.get(LEDGER).json()["entries"][0]["nutrition"]["kcal"] == 110
+    assert not calls
+
+
 def test_v2_recognition_and_recovery(writable):
     c, _, store, q, flags, calls = writable
     from test_phase2 import step
@@ -396,7 +407,7 @@ def test_v2_recognition_and_recovery(writable):
     r = c.post(TURNS, data=formdata)
     assert r.status_code == 200, r.text
     first = r.json()
-    assert first["result"]["display"]["foods"][0]["nutrition"]["kcal"] == 110
+    assert first["result"]["display"]["foods"][0]["nutrition"]["kcal"] == 150
     assert len(c.get(CHAT_DAY).json()["turns"]) == 1
     assert c.post(TURNS, data=formdata).json()["taskId"] == first["taskId"]
     assert [s for s, *_ in calls] == ["meal", "supplement"]
@@ -409,7 +420,7 @@ def test_v2_recognition_and_recovery(writable):
         assert restored["result"] == first["result"]
         assert_confirmed(client, restored)
     assert len(c.get(CHAT_DAY).json()["turns"]) == 2
-    assert c.get(LEDGER).json()["entries"][0]["nutrition"]["kcal"] == 110
+    assert c.get(LEDGER).json()["entries"][0]["nutrition"]["kcal"] == 150
 
 
 @pytest.mark.parametrize("revoke", [False, True])

@@ -12,7 +12,7 @@ export function Login({ login, error, busy }: { login: (code: string) => void; e
     <img src="/art/walk.svg" alt="" width="190" />
     <h1>打开你的饮食账本</h1>
     <form className="stack" onSubmit={event => { event.preventDefault(); login(String(new FormData(event.currentTarget).get("code"))); }}>
-      <label>登录码或邀请码<input required name="code" type="password" placeholder="请输入申请时的登录码或原邀请码" autoComplete="current-password" maxLength={128} /></label>
+      <label>登录码或邀请码<input required name="code" type="password" placeholder="输入本站登录码或邀请码" autoComplete="current-password" maxLength={128} /></label>
       <ErrorNotice message={error} />
       <button className="primary" disabled={busy}>进入食迹</button>
     </form>

@@ -82,7 +82,15 @@ class Replay:
             raise ModelError("unused response")
 
 
-class Paratera:
+Provider = Literal["paratera", "openai", "deepseek"]
+ENDPOINTS = {
+    "paratera": "https://llmapi.paratera.com/v1/chat/completions",
+    "openai": "https://api.openai.com/v1/chat/completions",
+    "deepseek": "https://api.deepseek.com/chat/completions",
+}
+
+
+class ChatModel:
     """Explicit opt-in at the composition root; transport injection for offline tests."""
 
     def __init__(
@@ -90,21 +98,27 @@ class Paratera:
         model: str,
         key: SecretStr,
         transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        provider: Provider = "paratera",
     ):
         if not model or not key.get_secret_value():
             raise ValueError("missing model configuration")
         self.model = model
         self.key = key
         self.transport = transport
+        self.provider = provider
 
     async def generate(self, stage, messages, tools, limit):
         payload = {
             "model": self.model,
-            "thinking": {"type": "disabled"},
-            "temperature": 0 if stage == "import" else 0.1,
-            "max_tokens": limit,
             "messages": messages,
         }
+        if self.provider == "openai":
+            payload["max_completion_tokens"] = limit
+        else:
+            payload["thinking"] = {"type": "disabled"}
+            payload["temperature"] = 0 if stage == "import" else 0.1
+            payload["max_tokens"] = limit
         if tools:
             payload["tools"] = tools
         async with httpx.AsyncClient(
@@ -116,7 +130,7 @@ class Paratera:
         ) as client:
             try:
                 res = await client.post(
-                    "https://llmapi.paratera.com/v1/chat/completions",
+                    ENDPOINTS[self.provider],
                     headers={"Authorization": "Bearer " + self.key.get_secret_value()},
                     json=payload,
                 )
@@ -134,3 +148,7 @@ class Paratera:
                 json.JSONDecodeError,
             ):
                 raise ModelError("model request failed") from None
+
+
+# Existing command-line tools and replay fixtures use the original provider.
+Paratera = ChatModel

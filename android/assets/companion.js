@@ -1,6 +1,6 @@
 // Same-origin enhancements only. No native JS bridge, form submission or invite access.
 (() => {
-  if (location.origin !== "https://daybites.rzhou.dpdns.org" || window.__dayBitesAndroid) return;
+  if (location.origin !== "__DAYBITES_ORIGIN__" || window.__dayBitesAndroid) return;
   window.__dayBitesAndroid = true;
   const selector = 'textarea[aria-label="记餐输入框"]';
   const prefix = "daybites.android.unsent.v1";

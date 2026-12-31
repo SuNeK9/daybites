@@ -1,3 +1,4 @@
+import type { ModelProvider, SiteModelInfo } from "@/lib/site-model";
 import { withDeadline } from "./request-deadline";
 import type { Account, AnalysisRequest, JournalApi, Photos } from "@/lib/contracts";
 import { DuplicateWarning } from "@/lib/meal-duplicates";
@@ -24,6 +25,13 @@ async function send<T>(path: string, init?: RequestInit, timeout = 90_000): Prom
 const post = (body: unknown) => ({
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
+
+export const siteModelApi = {
+  read: (signal: AbortSignal) => send<SiteModelInfo>("site-model", { signal }, 12_000),
+  save: (provider: ModelProvider, model: string, apiKey: string) =>
+    send<SiteModelInfo>("site-model", { ...post({ provider, model, apiKey }), method: "PUT", redirect: "error" }, 12_000),
+  clear: () => send<SiteModelInfo>("site-model", { method: "DELETE" }, 12_000),
+};
 
 async function analyze<T extends object>(input: AnalysisRequest | { mode: "label"; text: string }, photos: Photos,
   provider: AnalysisProvider = "openai"): Promise<T> {

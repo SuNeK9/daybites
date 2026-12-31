@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StrictInt, model_validator
 
+from .domain.rice import BOWL_GRAMS
 from .schema import Amount, Input, Number
 from .tools import scaled
 
@@ -173,7 +174,7 @@ DENSITY = {
 SIZE = {
     "鸡腿": 100,
     "鸡蛋": 50,
-    "米饭": 150,
+    "米饭": BOWL_GRAMS,
     "香蕉": 120,
     "苹果": 180,
     "美式": 250,

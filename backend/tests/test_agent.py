@@ -110,7 +110,11 @@ def test_question_protects_draft(text):
 
 
 def test_estimates():
-    data = run(answer(), snapshot={"kcalPercent": 75, "proteinPercent": 25}).json()
+    data = run(
+        answer([dict(FOOD, name="燕麦")]),
+        text="燕麦100克",
+        snapshot={"kcalPercent": 75, "proteinPercent": 25},
+    ).json()
     n = data["foods"][0]["nutrition"]
     assert (n["kcal"], n["protein"], n["sodiumMg"]) == (115, 2.5, None)
 

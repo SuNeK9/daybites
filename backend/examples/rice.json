@@ -6,7 +6,7 @@
     "draftMeal": "lunch",
     "draft": [{
       "name": "米饭", "amount": 120, "unit": "g",
-      "nutrition": {"kcal": 139.2, "carbs": 31.08, "protein": 3.12, "fat": 0.36}
+      "nutrition": {"kcal": 180, "carbs": 31.08, "protein": 3.12, "fat": 0.36}
     }]
   },
   "snapshot": {"kcalPercent": 75, "proteinPercent": 25},

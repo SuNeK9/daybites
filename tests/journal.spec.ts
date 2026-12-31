@@ -25,25 +25,25 @@ async function fits(page: Page) {
 test("修改、重复吃、选择同名记录、零热量饮品和账号隔离", async ({ page }) => {
   await login(page, 0);
   await quick(page, "米饭100g");
-  await expect(energy(page)).toHaveText("130");
+  await expect(energy(page)).toHaveText("150");
   await quick(page, "米饭改成105g", "晚餐");
-  await expect(energy(page)).toHaveText("137");
+  await expect(energy(page)).toHaveText("158");
   await quick(page, "我又吃了100g米饭");
-  await expect(energy(page)).toHaveText("267");
+  await expect(energy(page)).toHaveText("308");
   await quick(page, "米饭改成80g");
   await sheet(page).getByRole("button", { name: /105 g → 80 g/ }).click();
-  await expect(energy(page)).toHaveText("234");
+  await expect(energy(page)).toHaveText("270");
   await quick(page, "一瓶白水", "加餐");
   await expect(page.locator(".meal").filter({ hasText: "饮用水" }).locator(".meal-kcal")).toHaveText("0 kcal");
   await expect(page.locator(".meal-foods").filter({ hasText: "饮用水" })).not.toContainText("kcal");
   await button(page, "查看结算").click();
   await expect(sheet(page)).not.toContainText("部分数据缺失");
   await expect(sheet(page).locator("thead th")).toHaveCount(6);
-  await expect(sheet(page).locator("tfoot")).toContainText("234");
+  await expect(sheet(page).locator("tfoot")).toContainText("270");
   await fits(page);
   await button(page, "关闭").click();
   await page.reload();
-  await expect(energy(page)).toHaveText("234");
+  await expect(energy(page)).toHaveText("270");
   await button(page, "我的账户").click();
   await button(page, "退出登录").click();
   await expect(page.getByLabel("邀请码")).toBeVisible();
@@ -59,9 +59,9 @@ test("试算调整后确认、移动餐次、删除、目标和昨天结算", as
   await button(page, "编辑熟米饭").click();
   await sheet(page).getByLabel("实际吃下").fill("120");
   await button(page, "保存修改").click();
-  await expect(page.locator(".trial")).toContainText("156 kcal");
+  await expect(page.locator(".trial")).toContainText("180 kcal");
   await button(page, "确认入账").click();
-  await expect(energy(page)).toHaveText("156");
+  await expect(energy(page)).toHaveText("180");
   await button(page, "午餐详情").click();
   await button(page, "编辑熟米饭").click();
   await button(page, "早餐").click();
@@ -143,21 +143,21 @@ test("同餐补图携带餐前照，只替换当前记录，餐后清除缓存",
     const { entries } = await (await page.request.get("/api/ledger")).json();
     const amount = ++calls === 1 ? 120 : 80;
     const food = { name: "米饭", amount, weight: "cooked", unit: "g", category: "food", source: "estimate",
-      nutrition: { kcal: amount * 1.3, carbs: null, protein: null, fat: null }, note: "测试", explicitAmount: false };
+      nutrition: { kcal: amount * 1.5, carbs: null, protein: null, fat: null }, note: "测试", explicitAmount: false };
     await route.fulfill({ json: { meal: "lunch", roles: calls === 1 ? ["before"] : ["before", "after"], proposal: { kind: "save", status: "recorded",
       changes: [{ entryId: entries[0]?.id ?? null, food }] } } });
   });
   await button(page, "记录午餐").click();
   await page.getByLabel("添加照片").setInputFiles("public/icon-512.png");
   await button(page, "记入账本").click();
-  await expect(energy(page)).toHaveText("156");
+  await expect(energy(page)).toHaveText("180");
   await button(page, "午餐详情").click();
   await button(page, "补图或更正").click();
   await expect(page.getByAltText("所选照片预览")).toHaveCount(1);
   await page.getByLabel("添加照片").setInputFiles("public/icon-180.png");
   await expect(page.getByAltText("所选照片预览")).toHaveCount(2);
   await button(page, "更新这餐").click();
-  await expect(energy(page)).toHaveText("104");
+  await expect(energy(page)).toHaveText("120");
   expect(seen).toEqual([1, 2]);
   await button(page, "午餐详情").click();
   await button(page, "补图或更正").click();
@@ -181,7 +181,7 @@ test("服务器写入成功但响应丢失，原样重试不重复分析或入�
   await quick(page, "米饭100g");
   await expect(sheet(page).getByRole("alert")).toContainText("连接中断");
   await button(page, "记入账本").click();
-  await expect(energy(page)).toHaveText("130");
+  await expect(energy(page)).toHaveText("150");
   expect(analyses).toBe(1);
   expect(ids).toHaveLength(2);
   expect(ids[0]).toBe(ids[1]);
@@ -203,7 +203,7 @@ test("历史直接打开月历，日期选择显示食物热量，试算不入�
   const first = today.slice(0, 7) + "-01";
   const yesterday = offsetDay(today, -1);
   await quick(page, "米饭100g");
-  await expect(energy(page)).toHaveText("130");
+  await expect(energy(page)).toHaveText("150");
   await quick(page, "如果我吃米饭200g");
   await expect(button(page, "确认入账")).toBeVisible();
   await button(page, "前一天").click();
@@ -212,14 +212,14 @@ test("历史直接打开月历，日期选择显示食物热量，试算不入�
   await expect(page.locator(".meal").filter({ hasText: "饮用水" }).locator(".meal-kcal")).toHaveText("0 kcal");
   await expect(page.locator(".meal-foods").filter({ hasText: "饮用水" })).not.toContainText("kcal");
   await button(page, "今日").click();
-  await expect(energy(page)).toHaveText("130");
+  await expect(energy(page)).toHaveText("150");
   await button(page, "历史").click();
   await expect(page.locator("h1")).toHaveText("饮食日历");
   await expect(sheet(page)).toHaveCount(0);
-  await expect(button(page, today).locator("small")).toHaveText("130");
+  await expect(button(page, today).locator("small")).toHaveText("150");
   await expect(page.locator(".history-day .food-line")).toHaveCount(1);
   await expect(page.locator(".history-day")).toContainText("熟米饭");
-  await expect(page.locator(".history-day .food-line")).toContainText("130 kcal");
+  await expect(page.locator(".history-day .food-line")).toContainText("150 kcal");
   if (first === today) await button(page, "上个月").click();
   await expect(button(page, yesterday).locator("small")).toHaveText("0");
   await button(page, yesterday).click();
@@ -311,21 +311,21 @@ test("个人食品库支持按颗记、别名查询、跨日复用和移除，�
 test("紧凑餐表可切换依据，修改后分析和小计同步刷新", async ({ page }) => {
   await login(page, 9);
   await quick(page, "米饭100g");
-  await expect(energy(page)).toHaveText("130");
+  await expect(energy(page)).toHaveText("150");
   await quick(page, "大杯美式");
-  await expect(energy(page)).toHaveText("135");
+  await expect(energy(page)).toHaveText("155");
   await button(page, "午餐详情").click();
-  await expect(sheet(page).getByRole("table")).toContainText("本餐合计135");
-  await expect(page.locator(".meal-insight")).toContainText("96.3%");
+  await expect(sheet(page).getByRole("table")).toContainText("本餐合计155");
+  await expect(page.locator(".meal-insight")).toContainText("96.8%");
   await button(page, "查看熟米饭依据").click();
   await expect(page.locator(".meal-evidence")).toContainText("按无盐白米饭");
   await fits(page);
   await button(page, "编辑熟米饭").click();
   await sheet(page).getByLabel("实际吃下").fill("50");
   await button(page, "保存修改").click();
-  await expect(energy(page)).toHaveText("70");
+  await expect(energy(page)).toHaveText("80");
   await button(page, "午餐详情").click();
-  await expect(page.locator(".meal-insight")).toContainText("92.9%");
+  await expect(page.locator(".meal-insight")).toContainText("93.8%");
   await page.setViewportSize({ width: 320, height: 680 });
   await fits(page);
 });
@@ -333,14 +333,14 @@ test("紧凑餐表可切换依据，修改后分析和小计同步刷新", async
 test("餐卡用顿号串起食物名，份量留在详情，连续删除后停留在餐内", async ({ page }) => {
   await login(page, 10);
   await quick(page, "米饭105g");
-  await expect(energy(page)).toHaveText("137");
+  await expect(energy(page)).toHaveText("158");
   await quick(page, "大杯美式");
-  await expect(energy(page)).toHaveText("142");
+  await expect(energy(page)).toHaveText("163");
   await quick(page, "一瓶白水");
   const lunch = page.locator(".meal").filter({ has: button(page, "午餐详情") });
   await expect(lunch.locator(".meal-foods")).toHaveText("熟米饭、大杯美式、饮用水");
   await expect(lunch.locator("li")).toHaveCount(0);
-  await expect(lunch.locator(".meal-kcal")).toHaveText("142 kcal");
+  await expect(lunch.locator(".meal-kcal")).toHaveText("163 kcal");
   await expect(lunch.locator("[aria-expanded]")).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 690 });
   await fits(page);
@@ -353,7 +353,7 @@ test("餐卡用顿号串起食物名，份量留在详情，连续删除后停�
   await button(page, "删除大杯美式").click();
   await button(page, "确认删除").click();
   await expect(sheet(page)).toHaveAccessibleName("午餐详情");
-  await expect(sheet(page).locator("tfoot")).toContainText("本餐合计137");
+  await expect(sheet(page).locator("tfoot")).toContainText("本餐合计158");
   await expect(sheet(page)).not.toContainText("大杯美式");
   await button(page, "删除饮用水").click();
   await button(page, "确认删除").click();
@@ -378,11 +378,11 @@ test("从历史日期删除后保留日历和选定日期，同步更新热量",
   await button(page, "前一天").click();
   await expect(page.locator("h1")).toHaveText("昨天");
   await quick(page, "米饭105g");
-  await expect(energy(page)).toHaveText("137");
+  await expect(energy(page)).toHaveText("158");
   await quick(page, "大杯美式");
-  await expect(energy(page)).toHaveText("142");
+  await expect(energy(page)).toHaveText("163");
   await button(page, "历史").click();
-  await expect(button(page, yesterday).locator("small")).toHaveText("142");
+  await expect(button(page, yesterday).locator("small")).toHaveText("163");
   await page.locator(".history-meal .food-line").filter({ hasText: "熟米饭" }).click();
   await button(page, "删除熟米饭").click();
   await button(page, "确认删除").click();
@@ -601,10 +601,94 @@ test("聊天反馈打开表单，网关中断时复用同一反馈编号，不�
 
 test("关闭申请时展示独立站点说明，策略请求失败可以重试", async ({ page }) => {
   await page.route("**/api/registration", route => route.fulfill({ status: 503 }), { times: 1 });
-  await page.goto("/");
+  await page.goto("/?apply=1");
   await button(page, "注册状态读取失败，点击重试").click();
   await expect(page.getByText(/官方站与本站独立/)).toBeVisible();
-  await expect(button(page, "申请注册")).toHaveCount(0);
-  await expect(page.getByRole("link", {name:/去食迹官方站申请/})).toHaveAttribute("href", "https://daybites.rzhou.dpdns.org/");
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(button(page, "申请本站账号")).toHaveCount(0);
+  const link = page.getByRole("link", { name: "申请使用食迹官方版" });
+  await expect(link).toHaveAttribute("href", "https://daybites.rzhou.dpdns.org/?apply=1");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  await fits(page);
   expect((await page.request.post("/api/applications", {data:{}, headers:{origin:new URL(page.url()).origin}})).status()).toBe(403);
+});
+
+test("管理员自建模型配置、跨服务商换密钥防护、隐私提示和停用", async ({ page }) => {
+  await login(page, 18);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/lab#account");
+  const configure = button(page, "配置我的模型");
+  const model = page.getByLabel("模型名称", { exact: true });
+  const key = page.getByLabel("API Key", { exact: true });
+  const service = page.getByRole("combobox", { name: "服务商" });
+  const secret = "fake-local-model-fixture";
+  const url = "/api/site-model";
+  try {
+    await expect(configure).toContainText("暂未启用智能识别");
+    await configure.click();
+    await expect(key).toHaveAttribute("type", "password");
+    await expect(key).toBeDisabled();
+    await service.selectOption("paratera");
+    await key.fill(secret);
+    await service.selectOption("openai");
+    await expect(key).toHaveValue("");
+    await model.fill("invalid model");
+    await key.fill(secret);
+    await button(page, "保存并启用").click();
+    await expect(sheet(page).getByRole("alert")).toContainText("模型名");
+    await model.fill("test-model-1");
+    await fits(page);
+    const response = page.waitForResponse(r => r.url().endsWith(url) && r.request().method() === "PUT");
+    await button(page, "保存并启用").click();
+    const saved = await response;
+    expect(saved.ok()).toBeTruthy();
+    expect(await saved.text()).not.toContain(secret);
+    await expect(configure).toContainText("OpenAI · test-model-1");
+    expect((await (await page.request.get("/api/session")).json()).account.modelProvider).toBe("openai");
+    await page.reload();
+    await expect(configure).toContainText("OpenAI · test-model-1");
+    expect(await page.content()).not.toContain(secret);
+    await button(page, "隐私协议").click();
+    await expect(page.getByRole("dialog", {name:"隐私协议"})).toContainText("本站当前使用 OpenAI");
+    await button(page, "关闭").click();
+    await configure.click();
+    await expect(key).toHaveValue("");
+    await expect(model).toHaveValue("test-model-1");
+    await fits(page);
+    page.once("dialog", dialog => dialog.accept());
+    await button(page, "清除配置并关闭识别").click();
+    await expect(configure).toContainText("暂未启用智能识别");
+    expect((await (await page.request.get(url)).json()).source).toBe("none");
+  } finally {
+    await page.request.delete(url, { headers: { origin: new URL(page.url()).origin } });
+  }
+});
+
+test("服务器环境已指定模型时，设置页只读", async ({ page }) => {
+  await login(page, 18);
+  await page.route("**/api/site-model", route => route.fulfill({
+    json: { source: "environment", provider: "paratera", model: "locked", enabled: true },
+  }));
+  await page.goto("/lab#account");
+  await button(page, "配置我的模型").click();
+  await expect(sheet(page)).toContainText("服务器环境变量");
+  await expect(page.getByLabel("API Key")).toHaveCount(0);
+  await expect(button(page, "保存并启用")).toHaveCount(0);
+  await expect(button(page, "清除配置并关闭识别")).toHaveCount(0);
+});
+
+test("密钥不可读时，须先重新指定服务商", async ({ page }) => {
+  await login(page, 18);
+  await page.route("**/api/site-model", route => route.fulfill({
+    json: { source: "saved", provider: null, model: "", enabled: false },
+  }));
+  await page.goto("/lab#account");
+  await button(page, "配置我的模型").click();
+  await expect(sheet(page)).toContainText("已保存的密钥无法读取");
+  const key = page.getByLabel("API Key", { exact: true });
+  await expect(key).toBeDisabled();
+  await expect(button(page, "保存并启用")).toBeDisabled();
+  await page.getByRole("combobox", {name:"服务商"}).selectOption("deepseek");
+  await expect(key).toBeEnabled();
 });

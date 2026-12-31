@@ -185,7 +185,7 @@ export default function SmartImport({
       </div>
       <small role="status">
         {status ||
-          "停顿 1 秒或选图后经 Paratera 交给 DeepSeek 识别，同款包装可传 3 张。"}
+          "停顿 1 秒或选图后交给本站配置的模型识别，同款包装可传 3 张。"}
       </small>
       {error && <small role="alert">{error}</small>}
     </section>

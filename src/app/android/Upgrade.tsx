@@ -2,13 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-const address = "https://daybites.rzhou.dpdns.org/android";
-
 export default function Upgrade({ version }: { version: 1 | 2 | 3 | null }) {
   const [state, setState] = useState<"checking" | "login" | "ready" | "failed">(
     "checking",
   );
   const [note, setNote] = useState("");
+  const [address, setAddress] = useState("");
 
   async function check(code?: string) {
     setState("checking");
@@ -40,6 +39,7 @@ export default function Upgrade({ version }: { version: 1 | 2 | 3 | null }) {
     }
   }
   useEffect(() => {
+    setAddress(new URL("/android", window.location.origin).href);
     if (version !== 1) void check();
   }, [version]);
 
@@ -146,6 +146,7 @@ export default function Upgrade({ version }: { version: 1 | 2 | 3 | null }) {
             </div>
             <button
               className={version === 1 ? "primary" : "secondary"}
+              disabled={!address}
               onClick={copy}
             >
               复制下载地址

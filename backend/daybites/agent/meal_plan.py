@@ -10,6 +10,7 @@ from agent_core.execution import Action, Node, Plan
 
 from ..context import MARKER, consult, history
 from ..domain.journal import convert
+from ..domain.rice import bowl_estimate
 from ..domain.serving import exact_portion, independent
 from ..harness import Harness, Policy, messages
 from ..model import ModelError
@@ -152,6 +153,8 @@ async def parallel_meal(model, req, ctx, products, *, execution=None):
         async with slots:
             child = req.model_copy(update={"text": part, "newMeal": True})
             fixed = (exact_portion if optimized else library_portion)(part, products)
+            if optimized and not fixed:
+                fixed = bowl_estimate(part, ctx)
             if optimized and fixed:
                 return fixed
             try:

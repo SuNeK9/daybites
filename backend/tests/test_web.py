@@ -348,7 +348,7 @@ def test_shortcuts_and_duplicate_selection(web):
             .json()["proposal"]
         )
 
-    assert proposal("米饭100g")["changes"][0]["food"]["nutrition"]["kcal"] == 130
+    assert proposal("米饭100g")["changes"][0]["food"]["nutrition"]["kcal"] == 150
     assert proposal("一杯白水")["changes"][0]["food"]["nutrition"]["kcal"] == 0
     c.post(LEDGER, json=save(item(), item(mealHint="dinner"))).raise_for_status()
     assert proposal("米饭改成110g")["kind"] == "select"
@@ -519,7 +519,7 @@ def test_voice(web, monkeypatch):
     )
     called = []
 
-    async def fake(audio):
+    async def fake(audio, settings):
         assert audio == wav
         called.append(True)
         return {
@@ -545,11 +545,9 @@ def test_voice(web, monkeypatch):
     quota = c.get(SESSION).json()["account"]["quota"]
     assert quota["used"] == 1
     stats = quota["tokens"]["self"]
-    assert stats["total"] == 222 and stats["yuan"] == pytest.approx(0.00188)
-    assert (
-        a.get(SESSION).json()["account"]["quota"]["tokens"]["site"]["yuan"]
-        == stats["yuan"]
-    )
+    assert stats["total"] == 222 and "yuan" not in stats
+    site = a.get(SESSION).json()["account"]["quota"]["tokens"]["site"]
+    assert site["total"] == 222 and "yuan" not in site
     for _ in range(5):
         send(b"")
     assert send(wav).status_code == 429

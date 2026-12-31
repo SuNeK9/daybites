@@ -10,7 +10,7 @@ type ComposerProps = {
   day: string; editor: RefObject<HTMLTextAreaElement | null>;
   onCrop:(photo:Photo,file:File)=>void;
   photos: Photo[]; onRemove:(photo:Photo)=>void; add:(files:File[])=>Promise<void>;
-  voicing:boolean; setVoicing:(value:boolean)=>void; voiceEnabled:boolean;
+  voicing:boolean; setVoicing:(value:boolean)=>void; voiceEnabled:boolean; voiceHint?:string;
   text:string; setText:(value:string)=>void; submitText:()=>void;
   setError:(value:string)=>void; focused:boolean; setFocused:(value:boolean)=>void;
   closeDetails:()=>void; busy:boolean; compressing:boolean; inFlight:boolean;
@@ -18,7 +18,7 @@ type ComposerProps = {
 };
 
 export function Composer({
-    day, editor, photos, onCrop, onRemove, add, voicing, setVoicing, voiceEnabled,
+    day, editor, photos, onCrop, onRemove, add, voicing, setVoicing, voiceEnabled, voiceHint,
     text, setText, submitText, setError, focused, setFocused, closeDetails,
     busy, compressing, inFlight, hasDraft, editing, hasRecords,
 }:ComposerProps){
@@ -112,7 +112,7 @@ export function Composer({
               e.target.value = "";
             }}
           />
-          <VoiceInput key={day} enabled={voiceEnabled && !busy}
+          <VoiceInput key={day} enabled={voiceEnabled && !busy} hint={voiceHint}
             onActive={setVoicing} onError={setError}
             onText={transcript=>{
               const existing=editor.current?.value ?? "";

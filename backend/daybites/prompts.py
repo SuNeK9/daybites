@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from .domain.rice import BOWL_GRAMS, KCAL_PER_100G
+
 PROMPTS = json.loads(
     Path(__file__).with_name("prompts.json").read_text(encoding="utf8")
 )
@@ -30,6 +32,11 @@ def meal_prompt(count: int, tools: bool, edit=False):
     return "".join(
         [
             p["evidence"][count],
+            (
+                f"普通熟白米饭按每100克{KCAL_PER_100G}千卡估算，普通一碗约{BOWL_GRAMS}克。"
+                "按实际吃下的熟重换算。用户明示的热量、标签、个人食品库和固定做法优先。"
+                "生米、炒饭和混合饭另算。查询和调整已入账记录沿用原记录基准。"
+            ),
             p["photo"] + PHOTO_COVERAGE if count else "",
             (
                 "追问‘要记、都记、你自己估’须结合最近照片解析、未计入项、当前草稿和入账回执。"

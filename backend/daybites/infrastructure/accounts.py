@@ -19,7 +19,7 @@ from ..domain.journal import (
     uuid,
     valid_day,
 )
-from .legacy_auth import digest, login_hash, signed_name
+from .legacy_auth import digest, login_hash
 
 ADMIN_SCHEMA = (
     "CREATE TABLE IF NOT EXISTS site_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
@@ -301,14 +301,6 @@ def purge(db):
 
 
 def identity(db, token, required=True):
-    name = signed_name(token)
-    if name:
-        row = db.execute(
-            "SELECT p.*,a.epoch,a.wording FROM profiles p JOIN accounts a USING(owner) WHERE name=? AND owner NOT IN (SELECT owner FROM membership WHERE active=0)",
-            (name,),
-        ).fetchone()
-        require(row or not required, "请先登录", 401)
-        return row
     row = db.execute(
         """SELECT p.*,a.epoch,a.wording FROM sessions s JOIN profiles p USING(owner) JOIN accounts a USING(owner)
     WHERE digest=? AND expires>? AND s.owner NOT IN (SELECT owner FROM membership WHERE active=0)""",
@@ -349,7 +341,9 @@ def reserve(db, p):
 
 def web_totals(db, owner):
     row = db.execute("SELECT * FROM usage_baseline WHERE owner=?", (owner,)).fetchone()
-    return totals(db, owner, row)
+    result = totals(db, owner, row)
+    result.pop("yuan", None)  # A site may use multiple provider tariffs.
+    return result
 
 
 def info(db, p):
@@ -370,14 +364,6 @@ def info(db, p):
             {"name": r["name"], **web_totals(db, r["owner"])}
             for r in db.execute("SELECT * FROM profiles")
         ]
-        from .exports import test_usage
-
-        tests = test_usage()
-        if tests:
-            for u in users:
-                if u["name"] == "test":
-                    u["name"] = "test（用户）"
-            users.append(tests)
         stats["users"] = sorted(users, key=lambda x: -x["total"])
         stats["site"] = {
             "since": db.execute(
@@ -385,7 +371,7 @@ def info(db, p):
             ).fetchone()[0],
             **{
                 k: sum(x[k] for x in users)
-                for k in ("total", "requests", "missing", "yuan")
+                for k in ("total", "requests", "missing")
             },
         }
     return {

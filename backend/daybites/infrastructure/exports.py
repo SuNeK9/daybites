@@ -1,32 +1,13 @@
-"""Production settings, signed-in profiles and derived research exports."""
+"""Consent-scoped export of records from a self-hosted site."""
 
 import json
-import os
-import sqlite3
 import threading
-from contextlib import closing
 from hashlib import sha256
-from pathlib import Path
 
 from ..context import encode
-from ..database import summarize
 from .contributions import safe_note
 
 lock = threading.Lock()
-
-
-def test_usage():
-    path = os.getenv("DAYBITES_PY_COUNTERS")
-    if not path:
-        return None
-    with closing(sqlite3.connect(Path(path).as_uri() + "?mode=ro", uri=True)) as db:
-        db.row_factory = sqlite3.Row
-        baseline = db.execute("""select sum(input) input,sum(cached) cached,sum(output) output,sum(missing) missing,
-          sum(metered) metered,sum(case when source='voice' then input else 0 end) voice_input,
-          sum(case when source='voice' then output else 0 end) voice_output from counters having count(*)>0""").fetchone()
-    if not baseline:
-        return None
-    return {"name": "test", **summarize((0, 0, 0, 0, 0, 0, 0), baseline)}
 
 
 def publish(store):

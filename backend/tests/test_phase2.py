@@ -170,7 +170,7 @@ def test_split():
 def test_supplement(patch, expected):
     data = run(answer(), step("supplement", foods=[patch])).json()
     n = data["foods"][0]["nutrition"]
-    assert n["sodiumMg"] == expected and n["kcal"] == 110
+    assert n["sodiumMg"] == expected and n["kcal"] == 150
 
 
 def test_memory():

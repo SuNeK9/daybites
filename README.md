@@ -7,14 +7,19 @@
 <p align="center">用中文对话记餐，随时补充份量，确认后再入账。</p>
 
 <p align="center">
-  <a href="https://daybites.rzhou.dpdns.org/">在线版（申请注册）</a> ·
-  <a href="#快速开始">快速开始</a> ·
+  <a href="#快速开始">自己部署</a> ·
+  <a href="#3-配置我的模型">配置模型</a> ·
+  <a href="https://daybites.rzhou.dpdns.org/?apply=1">申请使用官方版</a> ·
   <a href="#一条消息如何变成账本记录">系统架构</a> ·
   <a href="android/README.md">Android</a> ·
   <a href="LICENSE">MIT</a>
 </p>
 
-食迹是一个支持文字、照片和语音的开源饮食记录 Agent。你可以拍下餐前和餐后的盘子，补一句「米饭只吃了一半」，核对食物、份量和营养估算，再把这顿饭记进账本。网页和 Android 客户端连接同一服务时共享账号和账本。
+食迹是一个可以自己部署的饮食记录助手，支持文字、照片和语音。你可以拍下餐前和餐后的盘子，补一句「米饭只吃了一半」，核对食物、份量和营养估算，再把这顿饭记进账本。网页和 Android 客户端连接同一服务时共享账号和账本。
+
+**自建使用**　自己创建账号，登录后在“我的 → 配置我的模型”填入模型名称和 API Key（调用模型服务的密钥）。账本保存在你的服务器上，离线也能手动记账。
+
+**想直接使用**　[申请使用食迹官方版](https://daybites.rzhou.dpdns.org/?apply=1)。自建首页也有这个入口。官方站与自建站各自管理账号、登录码和账本，申请时不会从自建站带走这些数据。
 
 ![食迹操作指南，涵盖记餐、补记、确认、查账、食品库和用量](public/guides/features.png)
 
@@ -52,22 +57,86 @@
 
 </details>
 
+## 快速开始
+
+以下命令适用于 macOS 和 Linux。根据你想体验的功能，选择做到哪一步。
+
+| 想体验什么 | 所需环境 | 需要 API 密钥吗？ |
+| --- | --- | --- |
+| ① 在终端回放一次改餐 | Python 3.12 | 不需要，示例已包含模型响应 |
+| ② 在浏览器登录、查看本地账本 | 再安装 Node.js 24 和 pnpm 11.25.0 | 不需要，管理员登录码由本机生成 |
+| ③ 自由对话、照片识别和语音转写 | 由管理员在网页配置服务商 | 需要，调用可能产生费用 |
+
+### 1. 离线回放一条更正
+
+```sh
+git clone https://github.com/iur33/daybites.git
+cd daybites/backend
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.lock
+.venv/bin/python -m daybites < examples/rice.json
+```
+
+示例使用预设的模型响应，把 120 克米饭改成 100 克。输出应包含 `"action":"update"` 和 `"kcal":150.0`。普通熟米饭默认每 100 克 150 千卡，一碗按 150 克估算为 225 千卡。已有账本保留原值，手填、标签和个人食品库数据优先。此回放不发起模型请求。
+
+### 2. 启动本地 V2 服务
+
+**终端 A** 继续在 `backend/` 目录执行。新站首次运行第一行，创建管理员并妥善保存仅展示一次的登录码。重启或已有管理员时只运行第二行。已有旧账号请先看[升级说明](#自建站与旧版本升级)。
+
+```sh
+.venv/bin/python -m daybites.web.admin init admin
+DAYBITES_PUBLIC_ORIGIN=http://127.0.0.1:3000 .venv/bin/python -m uvicorn local_v2:create_local_app --factory --host 127.0.0.1 --port 8199
+```
+
+**终端 B** 在仓库根目录执行。
+
+```sh
+pnpm install --frozen-lockfile
+DAYBITES_CHAT=1 pnpm dev --webpack
+```
+
+打开 [本地首页](http://127.0.0.1:3000)，用刚才的管理员登录码登录。本地账号与在线版相互独立，账本保存在 `backend/.lab/`。
+
+<details>
+<summary>登录返回 403，或想更改端口？</summary>
+
+- 浏览器地址要与后端的 `DAYBITES_PUBLIC_ORIGIN` 完全一致。`localhost` 和 `127.0.0.1` 属于不同来源。更换域名或前端端口后，同步修改此变量并重启后端。
+- Next.js 会把 `/api` 请求转发到本机的 8199 端口。更换后端端口时，给前端设置相同的 `DAYBITES_API_PORT`。
+
+</details>
+
+### 3. 配置我的模型
+
+1. 以本站管理员登录，打开 **我的 → 配置我的模型**，选择 Paratera、OpenAI 或 DeepSeek。
+2. 填入所选服务商的模型名称和 API Key，点击 **保存并启用**。本站所有成员共用这套配置，调用由该密钥的持有人付费。请使用支持工具调用的聊天模型，照片识别还需要视觉能力。
+3. 保存只检查格式。可以发送一条需要模型回答的问题确认接入成功。模型费用以服务商账单为准。更换服务商或模型需重新输入密钥。**清除配置并关闭识别** 保留账本。
+
+密钥只在本机地址或 HTTPS 站点提交。服务端加密保存，不向网页回传。请保护并分别备份数据库和[凭据密钥](backend/README.md#站点模型配置)。只在自己信任的站点填写密钥。未配置模型可跳过这一步。
+
+<details>
+<summary>保留环境变量部署或开启语音转写</summary>
+
+| 后端变量 | 用途 |
+| --- | --- |
+| `DAYBITES_PY_LIVE` | 不设置时由网页配置。设为 `0` 强制关闭，设为 `1` 使用下面的 Paratera 环境配置。环境配置期间网页只读 |
+| `DAYBITES_PY_MODEL`、`DAYBITES_PY_KEY` | 使用环境配置时填写模型标识和密钥。移除 `DAYBITES_PY_LIVE` 并重启后，将重新加载原先保存在本站的配置 |
+| `DAYBITES_TENCENT_SECRET_ID`、`DAYBITES_TENCENT_SECRET_KEY` | 选择 Paratera 后可以优先使用腾讯云转写，未配置或资源耗尽时走 Paratera GLM 转写。其他模型服务商的密钥不会用于转写 |
+
+</details>
+
+本地入口读取 [V2 示例](backend/examples/local-v2.json)，启用查询、记餐、保存和修改。示例使用[新版对话策略](docs/refactor/ROUTING.md)，包括同名菜选择、插问和连续改口。需要对照旧接口时，将启动命令中的 `local_v2:create_local_app` 换成 `daybites.web.app:create_app`。开发服务仅供本机使用。对外部署请配置 HTTPS 和正确的 `DAYBITES_PUBLIC_ORIGIN`，保留单个 API 工作进程，并定期备份数据。
+
 ## 申请注册与名单管理
 
-官方站和自建站的账号、登录码与账本相互独立。自建站默认关闭申请，可用服务器本地命令创建账号。
+官方站和自建站的账号、登录码与账本相互独立。自建站默认关闭申请。个人使用时，完成上面的快速开始就能直接记账。
 
-1. 在开放审批的站点登录页选择 **申请注册**，填昵称和简短说明。请勿提交敏感信息。
+1. 在开放审批的自建站登录页选择 **申请本站账号**（隐藏官方链接时为 **申请注册**），填昵称和简短说明。请勿提交敏感信息。
 2. 提交后立即保存随机生成的登录码。它只展示一次，管理员也看不到明文。审批期间可用它查询进度，批准后用同一个码登录。原邀请码继续有效。
 3. 管理员登录后进入 **我的 → 注册审批与成员名单**。可修改批准昵称、通过或拒绝申请，也可按原名或当前昵称搜索成员、改显示昵称、停用或恢复账号。停用会注销服务端会话并保留账本。管理员账号不在可编辑名单中。
 
 ### 自建站与旧版本升级
 
-在下方快速开始的 Python 环境中，从 `backend/` 目录执行管理员命令。新站只需初始化一次，保存终端返回的登录码。管理员权限绑定到账号的固定标识，改昵称不会改变权限。默认每天 20 次识别，初始化时可用 `--limit` 指定 1 至 100 次，或 `--unlimited` 取消上限。
-
-```sh
-.venv/bin/python -m daybites.web.admin init admin
-.venv/bin/python -m daybites.web.admin status
-```
+管理员权限绑定到账号的固定标识，改昵称不会改变权限。每天默认可识别 20 次，首次初始化可用 `--limit` 指定 1 至 100 次，或 `--unlimited` 取消上限。
 
 **已有站点升级**时先暂停写入，备份数据目录、配置与密钥。原管理员名为「本人」的旧站在启动新版本前执行下面两条命令，核对返回的管理员与预期相符。重复迁移会保留已有绑定。没有旧管理员时用 `set-admin` 指定已有账号的原始名称。该命令也会转交已有管理权限，旧管理员将失去权限。旧版本按名称授权，转交后不可直接降级。
 
@@ -82,70 +151,9 @@
 | --- | --- |
 | `DAYBITES_REGISTRATION_MODE=closed`（默认） | 关闭新申请，保留登录、待审申请和成员管理 |
 | `DAYBITES_REGISTRATION_MODE=approval` | 有有效管理员时接受新申请。管理员缺失或停用时暂停收件 |
-| `DAYBITES_OFFICIAL_URL=off` | 隐藏关闭申请时的官方站链接。也可以设置 HTTPS 地址 |
+| `DAYBITES_OFFICIAL_URL=off` | 隐藏独立的官方申请按钮。也可以设置其他 HTTPS 地址 |
 
-网页不能创建管理员。自建站使用下方本地入口，不需要官方邀请码或生产账号同步。详见[管理命令](backend/README.md#注册与审批)。
-
-## 快速开始
-
-以下命令适用于 macOS 和 Linux。根据你想体验的功能，选择做到哪一步。
-
-| 想体验什么 | 所需环境 | 需要 API 密钥吗？ |
-| --- | --- | --- |
-| ① 在终端回放一次改餐 | Python 3.12 | 不需要，示例已包含模型响应 |
-| ② 在浏览器登录、查看本地账本 | 再安装 Node.js 24 和 pnpm 11.25.0 | 不需要，本地邀请码由你自己生成 |
-| ③ 自由对话、照片识别和语音转写 | 在后端配置服务商 | 需要，调用可能产生费用 |
-
-### 1. 离线回放一条更正
-
-```sh
-git clone https://github.com/iur33/daybites.git
-cd daybites/backend
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.lock
-.venv/bin/python -m daybites < examples/rice.json
-```
-
-示例使用预设的模型响应，把 120 克米饭改成 100 克。输出应包含 `"action":"update"` 和 `"kcal":116.0`。这一步验证草稿更新逻辑，不会发起模型请求。
-
-### 2. 启动本地 V2 服务
-
-**终端 A** 继续在 `backend/` 目录执行。首次创建账号时把终端打印的邀请码保存在安全位置。它可重复登录，重启服务时跳过第一行。
-
-```sh
-.venv/bin/python -m daybites.web.storage demo
-DAYBITES_PUBLIC_ORIGIN=http://127.0.0.1:3000 .venv/bin/python -m uvicorn local_v2:create_local_app --factory --host 127.0.0.1 --port 8199
-```
-
-**终端 B** 在仓库根目录执行。
-
-```sh
-pnpm install --frozen-lockfile
-DAYBITES_CHAT=1 pnpm dev --webpack
-```
-
-打开 [本地首页](http://127.0.0.1:3000)，用刚才的邀请码登录。本地账号与在线版相互独立，账本保存在 `backend/.lab/`。
-
-<details>
-<summary>登录返回 403，或想更改端口？</summary>
-
-- 浏览器地址要与后端的 `DAYBITES_PUBLIC_ORIGIN` 完全一致。`localhost` 和 `127.0.0.1` 属于不同来源。更换域名或前端端口后，同步修改此变量并重启后端。
-- Next.js 会把 `/api` 请求转发到本机的 8199 端口。更换后端端口时，给前端设置相同的 `DAYBITES_API_PORT`。
-
-</details>
-
-### 3. 按需开启真实识别
-
-默认关闭外部调用，网页不会自动使用回放数据。自由对话和照片识别需要在 **Python 服务进程** 中设置以下环境变量并重启。请勿把密钥放入前端、示例文件或 Git。
-
-| 变量 | 用途 |
-| --- | --- |
-| `DAYBITES_PY_LIVE` | 设为 `1` 允许调用外部服务，可能产生费用 |
-| `DAYBITES_PY_MODEL` | Paratera 上有访问权限的模型标识，照片识别需要视觉能力 |
-| `DAYBITES_PY_KEY` | Paratera API 密钥，当前[适配器](backend/daybites/model.py)使用固定服务地址 |
-| `DAYBITES_TENCENT_SECRET_ID` 和 `DAYBITES_TENCENT_SECRET_KEY` | 可选，优先使用腾讯云语音识别，未配置时走 Paratera 的 GLM 转写 |
-
-本地入口读取 [V2 示例](backend/examples/local-v2.json)，启用查询、记餐、保存和修改。示例使用[新版对话策略](docs/refactor/ROUTING.md)，包括同名菜选择、插问和连续改口。需要对照旧接口时，将启动命令中的 `local_v2:create_local_app` 换成 `daybites.web.app:create_app`。开发服务仅供本机使用。生产部署需要独立账号、HTTPS、可信来源配置和数据库备份，仓库中的 Windows 脚本依赖特定目录结构。
+网页不能创建管理员。自建站可以独立工作。前置代理应覆盖客户端转发头，后端只信任实际代理。如果所有请求都来自同一个代理地址，访客会共用申请频率上限。详见[管理命令](backend/README.md#注册与审批)。
 
 ## 一条消息如何变成账本记录
 
@@ -177,8 +185,8 @@ flowchart TD
 ## 数据与隐私
 
 - 启用识别后，本轮图文以及必要的对话、草稿、习惯、账本和食品库信息可能发送给模型服务。语音转写会向所配置的语音服务发送音频。请先去除无关的个人信息。营养值和照片份量均为估算。
-- “反馈今日对话”会提交当前页面当天已同步的全部问答、照片解析文字和当时的餐食明细，供维护者排查。反馈不含原图或未发送的文字。只反馈个别问题时可用“我的 → 意见反馈”。
-- “我的 → 记餐样本共享”默认关闭。单独同意后，新建并确认的记餐可用于内部评测和训练，可能包括原图、原话、修正和最终营养标签。公开仓库不提供线上账本、反馈或共享样本。
+- “反馈今日对话”会提交当前页面当天已同步的全部问答、照片解析文字和当时的餐食明细，供本站维护者排查。反馈不含原图或未发送的文字。只反馈个别问题时可用“我的 → 意见反馈”。
+- “我的 → 记餐样本共享”默认关闭。单独同意后，本站新建并确认的记餐可用于内部评测和训练，可能包括原图、原话、修正和最终营养标签。公开仓库不提供线上账本、反馈或共享样本。
 
 ## 开发与验证
 
@@ -195,7 +203,7 @@ DAYBITES_CHAT=1 pnpm exec next build --webpack
 
 针对工具权限和多轮对话，可单独运行 `(cd backend && .venv/bin/python -m pytest -q tests/test_routing.py)`。更多用例和排查步骤见[路由和接续指南](docs/refactor/ROUTING.md)。
 
-V2 将任务、提案和回执保存在 SQLite。服务中断后可查询已有结果，运行中的模型调用不会自动从任意步骤续跑。Android 目录提供 WebView 客户端源码，自建服务需修改默认域名并自行签名。
+V2 将任务、提案和回执保存在 SQLite。服务中断后可查询已有结果，运行中的模型调用不会自动从任意步骤续跑。Android 目录提供 WebView 客户端源码，构建时[指定自建站的 HTTPS 地址并自行签名](android/README.md#构建)。
 
 ## 许可证
 

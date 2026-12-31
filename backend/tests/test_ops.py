@@ -10,8 +10,6 @@ from test_agent import answer
 from test_runtime_web import TURNS, assert_confirmed, draft, propose, query, show
 from test_web import item
 
-from daybites.infrastructure.rollout import Rollout, Settings
-
 ROOT = Path(__file__).resolve().parents[2]
 summary = runpy.run_path(str(ROOT / "evals/daybites/observe.py"))["summary"]
 
@@ -83,92 +81,3 @@ def test_report_does_not_echo_unknown_labels_or_mutate(writable):
     assert summary(store.path) == data
     with pytest.raises(FileNotFoundError):
         summary(store.path.with_suffix(".absent"))
-
-
-def test_atomic_flags_and_conflicts(tmp_path):
-    ops = runpy.run_path(str(ROOT / "scripts/windows/runtime-flags.py"))
-    path = tmp_path / "config.json"
-    stop = Rollout()
-    cfg = Rollout(
-        runtime_assignment="allowlist", accounts=["pilot"], v2_enabled_kinds=["query"]
-    )
-    assert Settings(path).read() == stop
-    ops["validate"](cfg, {"pilot"})
-    with pytest.raises(SystemExit):
-        ops["validate"](cfg, {"other"})
-    with pytest.raises(SystemExit):
-        ops["validate"](Rollout(runtime_assignment="v2", v2_enabled_kinds=["meal"]), {})
-    data = cfg.model_dump_json().encode()
-    ops["replace"](path, "missing", data)
-    assert Settings(path).read() == cfg
-    with pytest.raises(SystemExit):
-        ops["replace"](path, "missing", b"{}")
-    assert path.read_bytes() == data
-    assert list(tmp_path.iterdir()) == [path]
-    ops["replace"](path, ops["revision"](data), stop.model_dump_json().encode())
-    assert Settings(path).read() == stop
-    path.write_bytes(b'{"v2_commit_enabled":"true"}')
-    assert Settings(path).read() == stop
-
-
-def test_flags_stable_order_for_rollout_verification():
-    ops = runpy.run_path(str(ROOT / "scripts/windows/runtime-flags.py"))
-    cfg = Rollout(
-        runtime_assignment="allowlist",
-        accounts=["pilot-z", "pilot-a"],
-        v2_enabled_kinds=["save", "query", "meal", "edit"],
-        v2_commit_enabled=True,
-    )
-    stable = ops["payload"](cfg)
-    assert stable["accounts"] == ["pilot-a", "pilot-z"]
-    assert stable["v2_enabled_kinds"] == ["edit", "meal", "query", "save"]
-    assert Rollout.model_validate(stable) == cfg
-
-
-def test_rollback_detects_work_after_http_has_closed(writable):
-    c, _, store, *_ = writable
-    ops = runpy.run_path(str(ROOT / "scripts/windows/release-v2.py"))
-    check = ops["check_detached_runs"]
-    propose(c, draft())
-    # Waiting for the person is not a detached provider call.
-    check(store.path)
-    with store.transaction() as db:
-        db.execute("INSERT INTO agent_outbox VALUES('actor','key','task',NULL,'{}')")
-    with pytest.raises(RuntimeError, match="pending sample"):
-        check(store.path)
-    with store.transaction() as db:
-        db.execute("DELETE FROM agent_outbox")
-        db.execute("UPDATE agent_runs SET payload=json_remove(payload,'$.end')")
-    with pytest.raises(RuntimeError, match="unfinished run"):
-        check(store.path)
-
-
-def test_patch_moves_restore_all_source_trees(tmp_path, monkeypatch):
-    ops = runpy.run_path(str(ROOT / "scripts/windows/release-v2.py"))
-    moves = ops["moves"]
-    root = tmp_path / "host"
-    api, web = root / "py-cut", root / "web"
-    release = root / "releases" / "patch"
-    monkeypatch.setitem(moves.__globals__, "API", api)
-    monkeypatch.setitem(moves.__globals__, "WEB", web)
-    monkeypatch.setitem(moves.__globals__, "ROOT", root)
-    assert ops["release_path"]("patch") == release
-    with pytest.raises(RuntimeError, match="invalid release"):
-        ops["release_path"]("../live")
-    (release / "previous/api").mkdir(parents=True)
-    sources = [web, *(api / name for name in ops["PACKAGES"])]
-    for p in sources:
-        p.mkdir(parents=True)
-        (p / "stamp").write_text("before")
-        candidate = release / ("web" if p == web else "api/" + p.name)
-        candidate.mkdir(parents=True)
-        (candidate / "stamp").write_text("after")
-    changes = moves(release, patch=True)
-    for src, dest in changes:
-        src.rename(dest)
-    assert all((p / "stamp").read_text() == "after" for p in sources)
-    for src, dest in reversed(changes):
-        dest.rename(src)
-    assert all((p / "stamp").read_text() == "before" for p in sources)
-    with pytest.raises(RuntimeError, match="already installed"):
-        ops["baseline"](None)

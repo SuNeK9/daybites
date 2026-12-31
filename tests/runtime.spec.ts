@@ -483,9 +483,22 @@ test("修改追问期间换到新一餐，原问题仍可返回",async({page})=>
   await fits(page);
 });
 
+test("官方申请链接直达表单，仅打开一次，保留其他参数", async ({ page }) => {
+  await page.route("**/api/registration", route => route.fulfill({ json: { registrationMode: "approval" } }));
+  await page.goto("/?ref=demo&apply=1");
+  await expect(page.getByRole("dialog", { name: "申请注册" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "申请使用食迹官方版" })).toHaveCount(0);
+  await by(page, "关闭").click();
+  await expect(page).toHaveURL(/\/\?ref=demo$/);
+  await page.reload();
+  await expect(by(page, "申请注册")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "申请注册" })).toHaveCount(0);
+});
+
 test("本站申请、批准、退出与普通账号重登", async ({ page }) => {
   await page.goto("/");
-  await by(page,"申请注册").click();
+  await expect(page.getByRole("link", { name: "申请使用食迹官方版" })).toBeVisible();
+  await by(page,"申请本站账号").click();
   await page.getByLabel("昵称",{exact:true}).fill("测试新成员");
   await page.getByLabel("申请说明").fill("申请试用");
   await by(page,"提交申请").click();
@@ -501,10 +514,11 @@ test("本站申请、批准、退出与普通账号重登", async ({ page }) => 
   await page.getByRole("link", {name:"我的",exact:true}).click();
   await by(page,"退出登录").click();
   await by(page,"确认退出").click();
-  await expect(by(page,"申请注册")).toBeVisible();
+  await expect(by(page,"申请本站账号")).toBeVisible();
   await page.getByLabel("邀请码").fill(code);
   await by(page,"进入食迹").click();
   await page.getByRole("link", {name:"我的",exact:true}).click();
   await expect(by(page,"退出登录")).toBeVisible();
   await expect(by(page,"注册审批与成员名单")).toHaveCount(0);
+  await expect(by(page,"配置我的模型")).toHaveCount(0);
 });

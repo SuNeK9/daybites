@@ -10,15 +10,28 @@ const today: LedgerView = {
   undoToken: null,
   analysisEnabled: false,
 };
+test("熟米饭按每 100 克 150 千卡估算，用户提供的数值优先", async () => {
+  for (const text of ["100g米饭", "熟白米饭100克", "100克白饭"]) {
+    const [rice] = (await fast(text, "lunch", today))!.foods;
+    assert.equal(rice.nutrition.kcal, 150);
+    assert.equal(nextAmount(rice, 80).nutrition.kcal, 120);
+  }
+  assert.equal(total((await fast("米饭 138大卡", "lunch", today))!.foods), 138);
+  const custom: LedgerView = { ...today, products: [{
+    id: "rice", name: "米饭", category: "food", source: "label", aliases: [],
+    basis: { unit: "g", amount: 100, nutrition: { ...emptyNutrition, kcal: 125 } },
+  }] };
+  assert.equal(total((await fast("100g米饭", "lunch", custom))!.foods), 125);
+});
 test("本地拆分餐食，单项减半不动鸡腿", async () => {
   const draft = (await fast("一个鸡腿，半碗米饭", "lunch", today))!.foods;
-  assert.equal(total(draft), 308);
+  assert.equal(total(draft), 323);
   const changed = resize("米饭只吃了一半", draft)!;
   assert.deepEqual(
     changed.map((f) => f.amount),
     [1, 0.25],
   );
-  assert.equal(total(changed), 259);
+  assert.equal(total(changed), 266);
   assert.equal(await fast("鸡腿和陌生菜", "lunch", today), undefined);
   assert.equal(await fast("没吃鸡腿", "lunch", today), undefined);
 });
@@ -104,7 +117,7 @@ test("克重编辑按原始基准换算，份量和毫升有据可查", async ()
     ],
   );
   const rice = nextAmount(nextAmount(items[1], 117), 150);
-  assert.equal(rice.nutrition.kcal, 195);
+  assert.equal(rice.nutrition.kcal, 225);
   assert.equal(rice.nutrition.carbs, 42.3);
   const milk = metricFood({
     ...items[0],

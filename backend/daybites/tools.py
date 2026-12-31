@@ -6,6 +6,7 @@ from hashlib import sha256
 from pydantic import Field, StrictBool, StrictInt
 
 from .context import encode, summary
+from .domain.rice import apply_reference
 from .domain.units import key, scaled
 from .model import Call
 from .schema import Amount, Input, Meal, Nutrition, Snapshot
@@ -183,7 +184,7 @@ class Session:
             "requiresConfirmation": True,
         }
 
-    def direct(self, rows, revision, foods):
+    def direct(self, rows, revision, foods, *, text="", has_label=False):
         if not isinstance(revision, dict) or not isinstance(rows, list):
             raise TypeError
         op = revision.get("op")
@@ -197,6 +198,7 @@ class Session:
         elif op == "replace" and len(rows) == len(foods) == 1 and len(revision) == 1:
             patch = {}
             replacement = foods[0].resolve(self.state)
+            apply_reference(replacement, self.state, text, has_label)
         else:
             raise ValueError
         batch = Batch.model_validate(

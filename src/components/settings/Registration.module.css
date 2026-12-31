@@ -11,3 +11,22 @@
 .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .line button { width: auto; }
 .code { user-select: all; font-size: 17px; }
+
+.alternative {
+  display: grid;
+  gap: 9px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.official {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 15px;
+}
+.official:hover, .official:focus-visible { background: var(--tint); }
+.alternative small { color: #646459; line-height: 1.5; font-size: 13px; }
+.alternative small span { display: inline-block; }

@@ -1,6 +1,6 @@
 # DayBites Python 后端
 
-线上入口为 [operate.py](operate.py)，HTTP 路由集中在 [web/app.py](daybites/web/app.py)。Next.js 负责同源转发，API 仅监听回环地址。生产与本地账号、数据库分离。开发环境安装和启动见[根目录说明](../README.md)。
+自建入口为 [local_v2.py](local_v2.py)，HTTP 路由集中在 [web/app.py](daybites/web/app.py)。Next.js 负责同源转发，API 仅监听回环地址。本站独立管理账号和数据库。开发环境安装和启动见[根目录说明](../README.md)。
 
 ## 注册与审批
 
@@ -10,8 +10,16 @@
 
 - `POST /api/applications` 接受昵称和说明。申请提交后只返回一次随机登录码，服务端保存摘要。待审申请不会创建账本。同一来源每小时最多提交 5 次，待审上限 200 条。拒绝后清空昵称和说明，状态在 7 天后随常规清理移除。
 - `POST /api/session` 兼容登录码和旧邀请码。仅管理员可用 `GET /api/members` 查看申请与成员，用 `POST /api/members` 审批、改显示昵称、停用或恢复。修改成员时传当前 revision，冲突后刷新名单。
-- `applications` 保存申请，`membership` 保存账号来源、显示昵称和启用状态。原始账号名称保持稳定。生产启动时继续同步旧邀请码，跳过网页批准的账号。请保留服务端密钥，迁移前备份数据库。启用后回退到不识别成员状态的代码会丢失停用保护，须先限制访问。
+- `applications` 保存申请，`membership` 保存账号来源、显示昵称和启用状态。原始账号名称保持稳定。账号由本站独立维护。请保留服务端密钥，迁移前备份数据库。启用后回退到不识别成员状态的代码会丢失停用保护，须先限制访问。
 - [接口实现](daybites/web/registration.py) · [权限与重启测试](tests/test_registration.py)
+
+## 站点模型配置
+
+默认从网页配置。管理员登录后，`GET /api/site-model` 查看来源、服务商、模型和启用状态，`PUT` 同时设置服务商、模型及新密钥，`DELETE` 移除已保存的配置。普通成员可在会话中看到当前服务商。仅使用[预设服务地址](daybites/model.py)，不跟随重定向。管理员可修改全站模型，授权前请核对账号。正在运行的一轮仍用开始时的配置。
+
+- 加密保存的凭据位于 SQLite 的 `site_meta`，同时校验服务商、请求地址、用途及模型名。默认首次保存时生成独立的 32 字节密钥文件 `.lab/.daybites-credential.key`。可在首次保存前通过 `DAYBITES_CREDENTIAL_KEY` 提供 32 个随机字节的标准 Base64 编码。此密钥仅用于本站凭据保护，与登录密钥分开。
+- 限制数据库和凭据文件的读取权限，分别备份。两者一起泄露时无法保护 API Key。更换凭据密钥前先清除旧配置。无法解密时智能识别保持关闭，恢复原密钥后重启或重新填写。不要把密钥写入网页构建变量、示例文件或提交记录。
+- 单个 API 进程维护当前配置。环境变量模式优先级和语音条件见[快速开始](../README.md#3-配置我的模型)。启用模型前可先运行[离线测试](tests/test_site_model.py)，它使用模拟服务响应检查账号权限、密钥保护、服务切换和两版接口。
 
 ## 任务框架与服务端确认
 
@@ -19,18 +27,18 @@
 
 `agent_core` 定义通用运行协议，`runtime_adapters` 提供内存和 SQLite 两种实现，`reference_app` 用于独立验证。食迹在 `daybites/web/runtime_api.py` 装配 V2，`application` 协调请求、提案和写入，`domain` 处理纯业务规则，`agent` 处理拆分和多轮续接，`infrastructure` 连接模型、账号和数据。旧入口共用同一份账本。
 
-[本地入口](local_v2.py) 加载 [V2 配置](examples/local-v2.json)。正式环境按独立配置（[默认关闭示例](examples/runtime-v2.json)） 控制新任务分配。开发环境的 `create_app` 只有显式传入 `runtime_config` 才装配 V2。在远端隔离目录从仓库根运行 `python -B -X utf8 evals/verify.py` 可检查协议、边界、重启、并发、旧接口和业务验收。`--browsers msedge webkit` 额外测试构建、浏览器与交互图。
+[本地入口](local_v2.py) 加载 [V2 配置](examples/local-v2.json)。[兼容配置](examples/runtime-v2.json)默认将新任务分配给 V1。开发环境的 `create_app` 只有显式传入 `runtime_config` 才装配 V2。在远端隔离目录从仓库根运行 `python -B -X utf8 evals/verify.py` 可检查协议、边界、重启、并发、旧接口和业务验收。`--browsers msedge webkit` 额外测试构建、浏览器与交互图。
 
 ## 兼容入口与共用组件
 
-1. [compat.py](daybites/web/compat.py) 验证旧版签名会话。新登录使用服务端会话，邀请码轮换时撤销对应会话。
-2. [recognition.py](daybites/application/recognition.py) 处理文字、照片、草稿与额度。[voice.py](daybites/web/voice.py) 只返回可编辑文字，音频为 16 kHz 单声道 PCM16 WAV，最长 60 秒。设置 DAYBITES_PY_LIVE=1 和 DAYBITES_TENCENT_SECRET_ID、DAYBITES_TENCENT_SECRET_KEY 启用腾讯云一句话识别，保持腾讯云后付费关闭。资源包耗尽后当次及当月后续请求走 GLM，按北京时间换月重试腾讯云。状态缓存在服务进程中，重启后重新探测。未配置腾讯云时沿用 GLM。仅 GLM 转写与分析合并计费。
+1. [账号模块](daybites/infrastructure/accounts.py) 核验登录码和服务端会话，停用账号会注销已有会话。
+2. [recognition.py](daybites/application/recognition.py) 处理文字、照片、草稿与额度。[voice.py](daybites/web/voice.py) 只返回可编辑文字，音频为 16 kHz 单声道 PCM16 WAV，最长 60 秒。使用 Paratera 时可设置 DAYBITES_TENCENT_SECRET_ID、DAYBITES_TENCENT_SECRET_KEY 启用腾讯云一句话识别，保持腾讯云后付费关闭。资源包耗尽后当次及当月后续请求走 GLM，按北京时间换月重试腾讯云。状态缓存在服务进程中，重启后重新探测。未配置腾讯云时沿用 GLM。GLM 转写用量计入本站统计。
 3. [context.py](daybites/context.py)、[harness.py](daybites/harness.py) 与 [prompts.json](daybites/prompts.json) 分别管理输入、模型执行和提示词。[账本服务](daybites/application/ledger_commands.py) 调用 [领域逻辑](daybites/domain/journal.py) 处理确认后的变更。
-4. [media.py](daybites/web/media.py) 和 [production.py](daybites/web/production.py) 按授权管理样本、审核和 JSONL 导出。临时聊天图片单独过期。
+4. [media.py](daybites/web/media.py) 和 [exports.py](daybites/infrastructure/exports.py) 按授权管理样本、审核和 JSONL 导出。临时聊天图片单独过期。
 
 ## 测试与迁移
 
-- 本地默认离线。显式开启 DAYBITES_PY_LIVE=1 并配置 DAYBITES_PY_MODEL、DAYBITES_PY_KEY 后会发送内容至并行智算云，产生调用费用。DAYBITES_PY_OFFICIAL=1 开启菜单查询。
+- 本地默认离线。启用模型后会将请求发送至所选服务商，可能产生调用费用。DAYBITES_PY_OFFICIAL=1 开启菜单查询。
 - `tests/golden.json` 和 `tests/legacy-transitions.jsonl` 是从迁移前版本导出的合成基线。使用根目录中的验证命令。更改提示词或协议时先审查差异。
 - `rehearse.py` 仅对归并 WAL 的独立备份进行临时匿名演练。
 - V1 异步任务使用进程内存。V2 将任务、提案和回执放入 SQLite，执行中的协程仍在单个服务进程内。服务重启将未完成执行标为中断或失败，保留可查结果，不自动重发状态不明的外部调用。
@@ -72,7 +80,7 @@ python -m daybites < examples/rice.json
 python -m pytest -q
 ```
 
-[示例](examples/rice.json)含一份 120 克米饭草稿和预设的模型响应。用户把份量纠正为 100 克，回放应返回 update。热量区间 110–118 取 75% 得到 116 kcal，蛋白质 2.5–2.9 取 25% 得到 2.6 g。钠为 null。回放检验的是给定响应之后的程序行为，不代表模型已正确理解自然语言。
+[示例](examples/rice.json)含一份 120 克米饭草稿和预设的模型响应。用户把份量纠正为 100 克，回放应返回 update。普通熟米饭按每 100 克 150 kcal 计算，蛋白质 2.5–2.9 取 25% 得到 2.6 g。钠为 null。回放检验的是给定响应之后的程序行为，不代表模型已正确理解自然语言。
 
 ## 只读回放 HTTP
 
@@ -102,7 +110,7 @@ curl -fsS -H 'Content-Type: application/json' --data-binary @examples/rice.json 
 3. [prompts.py](daybites/prompts.py) 组合当前 evidence 规则、订单、照片与个人记忆提示。额外加上试验环境的只读限制。
 4. [harness.py](daybites/harness.py) 处理文字、照片、模型工具循环和复核。最多 3 轮工具，每轮 8 个调用，之后只能生成答案。单餐共享 48 秒，多餐共享 70 秒，复核最多 18 秒。复核失败返回 check，取消直接向上传播。
 5. [tools.py](daybites/tools.py) 提供 6 个查询与换算工具和 1 个预览工具。仅查询本次快照。未提供某日数据时无法区分未载入和没有记录，不能据此推断摄入为零。
-6. [model.py](daybites/model.py) 包含可替换的模型接口、离线回放和 Paratera 适配器。只读回放 HTTP 服务只装配回放模型。
+6. [model.py](daybites/model.py) 包含可替换的模型接口、离线回放和三家服务商的对话适配器。只读回放 HTTP 服务只装配回放模型。
 
 ## 第二阶段回放
 

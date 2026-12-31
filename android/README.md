@@ -1,6 +1,6 @@
 # 食迹 Android 客户端
 
-最低 Android 8。仓库提供源码，构建产物位于 `output/android/`。默认连接食迹在线版。自建时同步修改 `MainActivity.java` 和 `assets/companion.js` 中的域名，使用自己的 HTTPS 服务和签名。
+支持 Android 8 及以上。构建时指定自建站的 HTTPS 地址，首页、语音权限、草稿和升级检查都使用这个地址。没有设置地址时构建会停止。登录自己的站点后，手机和浏览器共用该账号的账本。
 
 ## Beta 4 语音输入
 
@@ -12,13 +12,27 @@
 
 ## 模块
 
-- `MainActivity` 只加载正式站 HTTPS 页面。使用系统 WebView、系统相机与选图器。选图最多三张，选取不会自动提交记餐。食品库沿用网页原有自动识别行为。网络中断时保留已打开的页面，离线冷启动会等待重连，分析和账本写入不自动重放。
+- `MainActivity` 只加载构建时指定的 HTTPS 站点。使用系统 WebView、系统相机与选图器。选图最多三张，选取不会自动提交记餐。食品库沿用网页原有自动识别行为。网络中断时保留已打开的页面，离线冷启动会等待重连，分析和账本写入不自动重放。
 - `CaptureProvider` 为相机提供随机拍照路径，另为系统安装器提供只读更新包路径。相机回传后撤销临时授权，下次冷启动清理超过一小时的拍照缓存。没有申请相机、相册或存储权限。
 - `assets/companion.js` 按已登录账号保存记餐输入框未发送文字，恢复期限 24 小时。仅在同一设备、同一账号打开输入框时恢复，退出登录时清除当前草稿。没有持久化待发送图片和未确认餐次。该模块依赖网页中记餐输入框的无障碍名称和账户页选择器，网页改版需同步测试。
 - 「我的」中分别检查页面和应用更新。AppUpdater 通过固定 HTTPS 地址携带食迹登录 Cookie 获取版本和安装包，禁用重定向。安装前核对长度、SHA-256、包名、版本和签名。用户确认后调用系统安装器。
 
 ## 构建
 
-使用 JDK 17 或更高版本，Android SDK Platform 36、Build Tools 36.0.0、zip、Python 3 和 openssl。在项目根运行 `bash android/build.sh`。通过 JAVA_HOME 和 ANDROID_HOME 指定工具目录。当前 Mac 也可复用项目临时目录中已校验的构建工具。构建仅使用 android 目录和 public/icon-512.png。
+准备 JDK 17 或更高版本、Android SDK Platform 36、Build Tools 36.0.0、zip、Python 3 和 OpenSSL。设置 `ANDROID_HOME` 指向 Android SDK。若 JDK 没有加入搜索路径，设置 `JAVA_HOME` 指向 JDK。
 
-首次构建在用户目录 `~/.android/daybites-beta` 生成独立签名材料。保留并安全备份该目录才能继续覆盖安装。不得对外分发签名材料。后续发布前须同步调整 Manifest 中的 versionCode、versionName ，安装包和界面自动读取版本。
+用自己的 HTTPS 域名替换下面的示例，在仓库根目录执行。构建产物位于 `output/android/`。
+
+```sh
+DAYBITES_PUBLIC_ORIGIN=https://food.example.org bash android/build.sh
+```
+
+`DAYBITES_PUBLIC_ORIGIN` 应和服务端的公开地址一致。使用小写域名或 IPv4，支持非默认端口，例如 `https://food.example.org:8443`。不要带路径、账号、密码或查询参数。脚本会生成本次构建专用的地址配置，无需手改 Java 和 JavaScript。
+
+首次构建默认在 `~/.android/daybites-selfhost` 创建独立签名材料，请妥善备份。已有自建包需要覆盖安装时，用 `DAYBITES_SIGNING_DIR` 指向原来的签名目录。签名不同的同包名应用无法覆盖安装。不要分发签名材料。后续发布前在 `AndroidManifest.xml` 递增 `versionCode` 并更新 `versionName`。
+
+## 向本站用户提供更新
+
+后端通过 `DAYBITES_ANDROID_DIR` 定位安装包目录，默认是数据库旁的 `android-release/`。先把构建生成的 APK 按同目录 JSON 中的 `sha256` 值命名为 `<sha256>.apk`，复制到安装包目录，再把对应 JSON 发布为同一目录的 `current.json`。
+
+在本站浏览器登录后打开 `/android` 即可下载。应用中的更新也从本站获取，检查通过后由用户确认安装。不要把安装包或签名材料放进网页静态资源目录。

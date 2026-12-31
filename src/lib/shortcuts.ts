@@ -1,6 +1,6 @@
 import { beijingDate, offsetDay, nextAmount, type Food, type Meal, type Proposal, type Entry } from "./journal";
 import type { AnalysisMode } from "./contracts";
-import { cookedRicePer100g } from "./food-references";
+import { cookedRiceNote, cookedRicePer100g } from "./food-references";
 
 export function trialIntent(text: string) {
   return /^(如果|假如|假设|试算|先算|估算一下|帮我算|帮我估|算算|算一下|能不能算|想知道|有多少热量|这份.*多少)/.test(text.trim());
@@ -16,7 +16,7 @@ export function explicitMeal(text: string): Meal | undefined {
 const referenceRice: Food = {
   name: "熟米饭", amount: 100, unit: "g", weight: "cooked", category: "food",
   nutrition: cookedRicePer100g,
-  source: "estimate", explicitAmount: true, note: "按无盐白米饭的参考值估算。",
+  source: "estimate", explicitAmount: true, note: cookedRiceNote,
 };
 
 export function interpretShortcut(
@@ -51,8 +51,9 @@ export function interpretShortcut(
     return { kind: "clarify", question: "这一天未找到同单位的对应记录。可以在账本里选中要改的食物。" };
   }
   const status = mode === "trial" || trialIntent(text) ? "trial" : "recorded";
-  const dishText = text.replace(/^((如果|假如|假设)我?吃|试算[：:]?|帮我算算|算一下|我又吃了|又吃了|吃了)\s*/, "").replace(/^(\d+(?:\.\d+)?\s*(?:g|克))((?:熟|白)?米饭)$/i, "$2$1");
-  const rice = dishText.match(/^(?:熟|白)?米饭\s*(\d+(?:\.\d+)?)\s*(?:g|克)$/i);
+  const dishText = text.replace(/^((如果|假如|假设)我?吃|试算[：:]?|帮我算算|算一下|我又吃了|又吃了|吃了)\s*/, "")
+    .replace(/^(\d+(?:\.\d+)?\s*(?:g|克))\s*(.+)$/i, "$2$1");
+  const rice = dishText.match(/^(?:(?:熟白|熟|白|大)?米饭|白饭)\s*(\d+(?:\.\d+)?)\s*(?:g|克)$/i);
   if (rice) {
     const amount = Number(rice[1]);
     if (amount <= 0 || amount > 5000) return { kind: "clarify", question: "请确认米饭的实际份量（克）。" };

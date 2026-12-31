@@ -3,9 +3,9 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-export JAVA_HOME="${JAVA_HOME:-/Applications/PyCharm.app/Contents/jbr/Contents/Home}"
-export PATH="$JAVA_HOME/bin:$PATH"
-SDK="${ANDROID_HOME:-../tmp/android-kit}"
+: "${DAYBITES_PUBLIC_ORIGIN:?Set DAYBITES_PUBLIC_ORIGIN to the HTTPS origin of your own site}"
+if [[ -n "${JAVA_HOME:-}" ]]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
+SDK="${ANDROID_HOME:?Set ANDROID_HOME to your Android SDK directory}"
 BT="${BUILD_TOOLS:-$SDK/build-tools/36.0.0}"
 JAR="$SDK/platforms/android-36/android.jar"
 [[ -x "$BT/aapt2" ]] || BT="$SDK/android-16"
@@ -16,16 +16,17 @@ mkdir -p "$OUT" ../tmp
 T=$(mktemp -d ../tmp/android-build.XXXXXXXX)
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/classes" "$T/dex" "$T/gen"
+python3 configure.py "$T"
 cp -R res "$T/res"
 mkdir -p "$T/res/drawable-nodpi"
 cp ../public/icon-512.png "$T/res/drawable-nodpi/brand.png"
 "$BT/aapt2" compile --dir "$T/res" -o "$T/res.zip"
-"$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A assets --java "$T/gen" -o "$T/base.apk" "$T/res.zip"
+"$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A "$T/assets" --java "$T/gen" -o "$T/base.apk" "$T/res.zip"
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$BT/core-lambda-stubs.jar:$JAR" -d "$T/classes" $(find src "$T/gen" -name '*.java')
 java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib "$JAR" --output "$T/dex" $(find "$T/classes" -name '*.class')
 zip -q -j "$T/base.apk" "$T/dex/classes.dex"
 "$BT/zipalign" -f -p 4 "$T/base.apk" "$T/aligned.apk"
-KEYDIR="${DAYBITES_SIGNING_DIR:-$HOME/.android/daybites-beta}"
+KEYDIR="${DAYBITES_SIGNING_DIR:-$HOME/.android/daybites-selfhost}"
 mkdir -p "$KEYDIR"
 KS="$KEYDIR/signing.p12"
 if [[ ! -e "$KS" && ! -e "$KEYDIR/pass" ]]; then

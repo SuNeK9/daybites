@@ -31,6 +31,7 @@ from ..domain.journal import (
     uid,
 )
 from ..domain.nutrition import breakdown
+from ..domain.rice import reference_answer
 from ..harness import Harness, image_parts, messages
 from ..infrastructure.accounts import identity, purge, reserve, today
 from ..infrastructure.contributions import stage
@@ -628,6 +629,8 @@ class Submission:
 
     def local_answer(self, state, features):
         text = self.form.get("text", "").strip()
+        if reply := reference_answer(text):
+            return {"action": "keep", "reply": reply, "foods": []}
         can_summarize = (
             self.form.get("draft") in (None, "", "[]")
             or self.form.get("consult") == "1"

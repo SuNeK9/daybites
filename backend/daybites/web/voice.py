@@ -55,9 +55,11 @@ async def read_audio(req):
 _exhausted_month = None
 
 
-async def transcribe(audio):
+async def transcribe(audio, settings):
     global _exhausted_month
-    require(os.getenv("DAYBITES_PY_LIVE") == "1", "语音服务暂不可用", 503)
+    require(
+        settings and settings.provider == "paratera", "本站模型暂不支持语音转写", 503
+    )
     secret_id = os.getenv("DAYBITES_TENCENT_SECRET_ID")
     secret_key = os.getenv("DAYBITES_TENCENT_SECRET_KEY")
     month = today()[:7]
@@ -66,12 +68,11 @@ async def transcribe(audio):
         if text is not None:
             return {"text": text, "provider": "tencent"}
         _exhausted_month = month
-    return await glm(audio)
+    return await glm(audio, settings)
 
 
-async def glm(audio):
-    key = os.getenv("DAYBITES_PY_KEY") or os.getenv("LAB_API_KEY")
-    require(key, "语音服务暂不可用", 503)
+async def glm(audio, settings):
+    key = settings.apiKey.get_secret_value()
     async with httpx.AsyncClient(
         trust_env=False, proxy=os.getenv("DAYBITES_PY_PROXY"), follow_redirects=False
     ) as client:
@@ -86,7 +87,7 @@ async def glm(audio):
         return response.json()
 
 
-def register(app, store, token):
+def register(app, store, token, models):
     recent = {}
     active = set()
 
@@ -105,7 +106,7 @@ def register(app, store, token):
             async with asyncio.timeout(35):
                 audio = await read_audio(req)
                 try:
-                    result = await transcribe(audio)
+                    result = await transcribe(audio, models.current)
                 except (httpx.HTTPError, ValueError):
                     raise HTTPException(502, "语音识别失败，请重试") from None
                 require(isinstance(result, dict), "语音识别失败，请重试", 502)

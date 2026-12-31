@@ -20,7 +20,7 @@ from .storage import configured_admin_owner, has_valid_admin, identity, is_admin
 
 LOG = logging.getLogger("daybites.registration")
 REGISTRATION_MODES = ("closed", "approval")
-DEFAULT_OFFICIAL_URL = "https://daybites.rzhou.dpdns.org/"
+DEFAULT_OFFICIAL_URL = "https://daybites.rzhou.dpdns.org/?apply=1"
 
 
 def parse_official_url(value: str | None = None) -> str | None:
@@ -200,7 +200,7 @@ def register(
         with store.connection() as db:
             effective = effective_registration_mode(db, mode)
             result: dict[str, object] = {"registrationMode": effective}
-            if mode == "closed" and official_url:
+            if effective == mode and official_url:
                 result["officialUrl"] = official_url
             return result
 
@@ -221,14 +221,8 @@ def register(
             note and all(c.isprintable() or c == "\n" for c in note),
             "请填写简短申请说明",
         )
-        address = (
-            req.headers.get("cf-connecting-ip")
-            if os.getenv("DAYBITES_PUBLIC_ORIGIN", "").startswith("https://")
-            else None
-        )
-        source = login_hash(
-            "signup/" + (address or (req.client.host if req.client else "local"))
-        )
+        # Honor only the address resolved by the server's trusted proxy configuration.
+        source = login_hash("signup/" + (req.client.host if req.client else "local"))
         now = int(time.time())
         code = secrets.token_urlsafe(24)
         with store.transaction() as db:

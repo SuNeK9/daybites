@@ -1,4 +1,5 @@
 import { servingGrams } from "./servings";
+import { cookedRiceNote, cookedRicePer100g } from "./food-references";
 import {normalized as dishKey} from "./food-library";
 import { fixedProducts } from "./dishes";
 import { dayProgress } from "./day-progress";
@@ -49,7 +50,8 @@ const portions: [
 ][] = [
   ["鸡腿", "个", 1, 210, 0, 23, 13, "中等带皮熟鸡腿，可食部分约 100 g", 91, 0],
   ["鸡蛋", "个", 1, 72, 0.4, 6.3, 4.8, "约 50 g，不含煎油", 62, 0],
-  ["米饭", "碗", 1, 195, 42.3, 4.1, 0.5, "熟饭约 150 g", 2, 0.7],
+  ["米饭", "碗", 1, cookedRicePer100g.kcal * servingGrams.米饭 / 100, 42.3, 4.1, 0.5,
+    `熟饭约 ${servingGrams.米饭} g。${cookedRiceNote}`, 2, 0.7],
   ["香蕉", "根", 1, 105, 27, 1.3, 0.4, "去皮约 120 g", 1, 2.1],
   ["苹果", "个", 1, 95, 25, 0.5, 0.3, "中等大小", 1, 3.4],
   ["牛奶", "mL", 250, 155, 12, 8, 8.5, "全脂纯牛奶", 103, 0],

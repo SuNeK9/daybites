@@ -1,15 +1,16 @@
+import type { ModelProvider } from "./site-model";
 import type { MonthView } from "./calendar";
 import type { relevantProducts } from "./food-lookup";
 import type { AnalysisProvider, Entry, LedgerView, Meal, Mutation, Product, ProductDraft, Proposal } from "./journal";
 import type { OfficialLookup } from "./food-library";
 
-type TokenSummary = { total: number; yuan: number; missing: number };
+type TokenSummary = { total: number; missing: number };
 export type AccountCapabilities = {
   members?: boolean;
   dataset?: boolean;
   siteUsage?: boolean;
 };
-export type Account = { id: string; name: string; local: boolean; capabilities?: AccountCapabilities; quota?: {tokens?: {
+export type Account = { id: string; name: string; local: boolean; modelProvider?: ModelProvider | null; capabilities?: AccountCapabilities; quota?: {tokens?: {
   since: string | null;
   self: TokenSummary;
   site?: TokenSummary & { requests: number; since: string | null };

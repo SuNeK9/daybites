@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import { Sheet } from "../ui";
 import styles from "./Registration.module.css";
 
@@ -39,7 +40,14 @@ export function Registration() {
         const url = typeof data?.officialUrl === "string" && data.officialUrl.startsWith("https://")
           ? data.officialUrl
           : null;
-        setOfficialUrl(nextMode === "closed" ? url : null);
+        setOfficialUrl(url);
+        // The link opens the form once, after the destination has accepted applications.
+        const arrival = new URL(window.location.href);
+        if (arrival.searchParams.get("apply") === "1") {
+          arrival.searchParams.delete("apply");
+          window.history.replaceState(null, "", arrival);
+          if (nextMode === "approval") setOpen(true);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -55,19 +63,18 @@ export function Registration() {
   }
   if (mode === "loading") return null;
   if (mode === "error") return <button type="button" className="secondary" onClick={() => { setMode("loading"); setAttempt(n => n+1); }}>注册状态读取失败，点击重试</button>;
-  if (mode !== "approval") {
-    return <div className="stack">
-      <small className="muted">当前站点未开放自助申请，请使用已有登录码或邀请码登录。</small>
-      {officialUrl && <small className="muted">
-        <a href={officialUrl} target="_blank" rel="noopener noreferrer">
-          去食迹官方站申请 ↗
-        </a> · 官方站与本站独立，登录码和账本不互通。
-      </small>}
-    </div>;
-  }
+  const applyLabel = officialUrl ? "申请本站账号" : "申请注册";
   return <>
-    <button type="button" className="secondary" onClick={() => setOpen(true)}>申请注册</button>
-    {open && <Sheet title={code ? "申请已提交" : "申请注册"} close={close} busy={busy} error={error}>
+    {mode === "approval" ?
+      <button type="button" className="secondary" onClick={() => setOpen(true)}>{applyLabel}</button> :
+      <small className="muted">本站未开放申请，请使用已有登录码或邀请码。</small>}
+    {officialUrl && <div className={styles.alternative}>
+      <a className={`secondary ${styles.official}`} href={officialUrl} target="_blank" rel="noopener noreferrer">
+        申请使用食迹官方版 <ArrowUpRight size={18} aria-hidden />
+      </a>
+      <small>官方站与本站独立，<span>登录码和账本不互通。</span></small>
+    </div>}
+    {open && <Sheet title={code ? "申请已提交" : applyLabel} close={close} busy={busy} error={error}>
       {code ? <div className="stack">
         <p>请保存下方登录码。审批通过后，用它登录食迹。等待期间也可以用它查询进度。</p>
         <code className={styles.code}>{code}</code>

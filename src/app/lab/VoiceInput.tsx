@@ -31,11 +31,13 @@ function release(s: Session) {
 
 export function VoiceInput({
   enabled,
+  hint,
   onActive,
   onText,
   onError,
 }: {
   enabled: boolean;
+  hint?: string;
   onActive: (value: boolean) => void;
   onText: (value: string) => void;
   onError: (value: string) => void;
@@ -245,7 +247,8 @@ export function VoiceInput({
       <button
         className="voice-mic"
         type="button"
-        aria-label="语音输入"
+        aria-label={hint || "语音输入"}
+        title={hint}
         disabled={!enabled}
         onClick={start}
       >

@@ -6,15 +6,16 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
+from daybites.infrastructure.site_model import Update
 from daybites.web import voice
+
+SETTINGS = Update(provider="paratera", model="mock", apiKey="glm-key")
 
 
 @pytest.fixture
 def providers(monkeypatch):
-    monkeypatch.setenv("DAYBITES_PY_LIVE", "1")
     monkeypatch.setenv("DAYBITES_TENCENT_SECRET_ID", "test-id")
     monkeypatch.setenv("DAYBITES_TENCENT_SECRET_KEY", "test-key")
-    monkeypatch.setenv("DAYBITES_PY_KEY", "glm-key")
     monkeypatch.setattr(voice, "_exhausted_month", None)
     calls, results = [], []
 
@@ -40,8 +41,8 @@ def providers(monkeypatch):
     return calls, results
 
 
-def run():
-    return asyncio.run(voice.transcribe(b"audio"))
+def run(settings=SETTINGS):
+    return asyncio.run(voice.transcribe(b"audio", settings))
 
 
 @pytest.mark.parametrize(
@@ -74,7 +75,6 @@ def test_no_cross_provider_retry(providers, monkeypatch):
     assert calls == ["asr.tencentcloudapi.com"] * 3
     monkeypatch.delenv("DAYBITES_TENCENT_SECRET_KEY")
     assert run()["text"] == "GLM"
-    monkeypatch.setenv("DAYBITES_PY_LIVE", "0")
     with pytest.raises(HTTPException):
-        run()
+        run(None)
     assert len(calls) == 4

@@ -27,6 +27,7 @@ import { planTurn, routeEvent } from "@/client/turn-routing";
 import { requestId } from "@/client/request-id";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, X, Check, LoaderCircle } from "lucide-react";
+import { providerNames, type ModelProvider } from "@/lib/site-model";
 import type { JournalApi } from "@/lib/contracts";
 import { compressImage } from "@/client/photos";
 import {
@@ -62,7 +63,11 @@ export default function Chat({
   api,
   active,
   hosted,
+  provider,
+  canConfigure,
 }: {
+  provider?: ModelProvider | null;
+  canConfigure?: boolean;
   api: JournalApi;
   active: boolean;
   hosted: boolean;
@@ -1244,7 +1249,9 @@ export default function Chat({
           <div className="intro">
             <img src="/art/lunch.svg" alt="" width="124" />
             <h1>这顿吃了什么？</h1>
-            <p>拍张照，或说说吃了什么、吃了多少。</p>
+            {provider === null && canConfigure ? (
+              <p>第一次使用？请先到「我的」<a href="#account">配置我的模型</a>。</p>
+            ) : <p>拍张照，或说说吃了什么、吃了多少。</p>}
             <details><summary>常用问题</summary>
               {quickQuestions(view,prior).map(question => (
                 <button key={question} disabled={!!busy || !view}
@@ -1347,12 +1354,16 @@ export default function Chat({
           }}
           onRemove={photo=>{URL.revokeObjectURL(photo.url);setPhotos(all=>all.filter(p=>p!==photo))}}
           text={text} setText={setText} submitText={submitText} setError={setError}
-          voicing={voicing} setVoicing={setVoicing} voiceEnabled={active&&!!view&&!queuedCount}
+          voicing={voicing} setVoicing={setVoicing} voiceEnabled={active && !!view && !queuedCount && (provider === "paratera" || provider === undefined)}
+          voiceHint={provider === "paratera" || provider === undefined ? undefined : "本站未启用语音输入，请使用文字或照片"}
           focused={focused} setFocused={setFocused} closeDetails={()=>setOpenDay("")}
           busy={!!busy} compressing={compressing} inFlight={!!inFlight}
           hasDraft={!!draft.length} editing={!!edit||!!tasks.activeEdit} hasRecords={!!recorded(view).length}/>
         <small>
-          {voicing ? "最长 60 秒 · 腾讯云转写，免费额度用完后由并行智算云转写" : photos.length && hosted ? "照片随当天对话保留 24 小时，发送后可点开查看" : "图文与相关记录由 Paratera 提供的 DeepSeek 分析"}
+          {voicing ? "最长 60 秒 · 由腾讯云或并行智算云转写"
+            : photos.length && hosted ? "照片随当天对话保留 24 小时，发送后可点开查看"
+            : provider === null ? "本站暂未启用模型识别"
+            : `图文与相关记录由${provider ? " " + providerNames[provider] + " " : "本站所选模型"}分析`}
         </small>
       </fieldset>
     </div>

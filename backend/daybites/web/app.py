@@ -12,16 +12,17 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import SecretStr
 
 from ..application.ledger_commands import apply, projection
 from ..context import encode
 from ..database import Sandbox
 from ..infrastructure.conversation import feedback_transcript, put_turn
+from ..infrastructure.exports import publish
+from ..infrastructure.site_model import SiteModel
 from ..lab import digest, session
-from ..model import ModelError, Paratera
+from ..model import ModelError
 from ..schema import Turn
-from . import voice
+from . import site_model, voice
 from .compat import login_hash
 from .journal import LedgerError, meal, require, summarize_month, uid, uuid, valid_day
 from .lookup import local
@@ -86,7 +87,20 @@ def create_app(
     app = FastAPI(
         title="DayBites · Python API", docs_url=None, redoc_url=None, openapi_url=None
     )
-    voice.register(app, store, token)
+    models = SiteModel(store)
+    if model_factory is None:
+        model_factory = models
+        site_model.register(app, store, token, models)
+    voice.register(app, store, token, models)
+
+    def account(db, user):
+        result = info(db, user)
+        if result["account"]:
+            result["account"]["modelProvider"] = (
+                models.current.provider if models else None
+            )
+        return result
+
     from . import registration
 
     mode = registration.parse_registration_mode(registration_mode)
@@ -104,14 +118,6 @@ def create_app(
         official_url=registration.parse_official_url(official_url),
     )
     jobs = {}
-    if model_factory is None and os.getenv("DAYBITES_PY_LIVE") == "1":
-
-        def model_factory():
-            return Paratera(
-                os.environ["DAYBITES_PY_MODEL"],
-                SecretStr(os.environ["DAYBITES_PY_KEY"]),
-            )
-
     origin = os.getenv("DAYBITES_PUBLIC_ORIGIN", "").rstrip("/")
 
     @app.middleware("http")
@@ -190,7 +196,7 @@ def create_app(
     @app.get("/api/session")
     def current(req: Request):
         with store.transaction() as db:
-            return info(db, identity(db, token(req), False))
+            return account(db, identity(db, token(req), False))
 
     @app.post("/api/session")
     async def login(req: Request, response: Response):
@@ -222,7 +228,7 @@ def create_app(
                 samesite="strict",
                 secure=origin.startswith("https://") or req.url.scheme == "https",
             )
-            return info(db, identity(db, value))
+            return account(db, identity(db, value))
 
     @app.delete("/api/session")
     def logout(req: Request, response: Response):
@@ -235,8 +241,6 @@ def create_app(
             samesite="strict",
         )
         return {"account": None}
-
-    from .production import publish
 
     @app.get("/api/ledger")
     @app.post("/api/ledger")

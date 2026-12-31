@@ -16,6 +16,7 @@ from .agent.routing import Intent
 from .agent.tool_loop import StopTools, ToolLoop
 from .bill import BillItem, bill_reply, share_range
 from .context import MARKER, MEALS, build, encode
+from .domain.rice import apply_meal_reference
 from .memory import habit_offer, personalize, verify_label
 from .model import Model, ModelError
 from .portion import Group, Measures, Portion, check_portions
@@ -628,7 +629,13 @@ class MealTurn:
         preview = session.preview
         if not session.attempted and ctx["允许改账"]:
             try:
-                preview = session.direct(pred.rows, pred.revision, pred.foods)
+                preview = session.direct(
+                    pred.rows,
+                    pred.revision,
+                    pred.foods,
+                    text=self.req.text,
+                    has_label=pred.hasLabel,
+                )
             except (TypeError, ValueError, IndexError, OverflowError):
                 pass
         if (
@@ -834,6 +841,10 @@ class MealTurn:
             except (ValueError, OverflowError):
                 audit = "check"
                 offers = []
+        if apply_meal_reference(foods, state, req, pred, bool(photos)) and re.search(
+            r"\d\s*(?:千卡|大卡|kcal)", pred.reply, re.IGNORECASE
+        ):
+            pred.reply = "已按熟米饭的实际份量换算热量，请核对草稿。"
         for item, food in zip(pred.foods if foods else [], foods, strict=True):
             if item.partialSoup or food.get("partialSoup"):
                 food.update(partialSoup=True)

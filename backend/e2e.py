@@ -7,12 +7,13 @@ from pathlib import Path
 import uvicorn
 
 from daybites.web.app import create_app
-from daybites.web.production import profiles
-from daybites.web.storage import Sandbox, set_admin, setup
+from daybites.web.compat import login_hash
+from daybites.web.storage import Sandbox, provision
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
-        os.environ["DAYBITES_PY_LIVE"] = "0"
+        os.environ.pop("DAYBITES_PY_LIVE", None)
+        os.environ.pop("DAYBITES_CREDENTIAL_KEY", None)
         os.environ["DAYBITES_PY_OFFICIAL"] = "0"
         web_port = int(os.getenv("DAYBITES_TEST_WEB_PORT", "13177"))
         port = int(os.getenv("DAYBITES_API_PORT", "18299"))
@@ -20,9 +21,17 @@ if __name__ == "__main__":
             raise ValueError("isolated test ports required")
         os.environ["DAYBITES_PUBLIC_ORIGIN"] = f"http://127.0.0.1:{web_port}"
         store = Sandbox(Path(folder))
-        setup(store)
-        profiles(store)
-        set_admin(store, "fixture-18")
+        # Use the normal account path, then seed predictable codes in this scratch DB only.
+        for i in range(19):
+            provision(store, f"fixture-{i}", admin=i == 18)
+        with store.transaction() as db:
+            db.executemany(
+                "UPDATE accounts SET login_hash=? WHERE owner=(SELECT owner FROM profiles WHERE name=?)",
+                [
+                    (login_hash(f"daybites-local-test-only-{i}"), f"fixture-{i}")
+                    for i in range(19)
+                ],
+            )
         flags = None
         model = None
         if os.getenv("DAYBITES_TEST_RUNTIME") == "2":
@@ -37,7 +46,12 @@ if __name__ == "__main__":
                 "v2_policy_version": os.getenv("DAYBITES_TEST_POLICY", "parity"),
             }
         uvicorn.run(
-            create_app(store, model, runtime_config=flags, registration_mode="approval" if flags else "closed"),
+            create_app(
+                store,
+                model,
+                runtime_config=flags,
+                registration_mode="approval" if flags else "closed",
+            ),
             host="127.0.0.1",
             port=port,
             access_log=False,

@@ -31,7 +31,7 @@ def test_override(text, expected):
     assert r["audit"] == "adjusted"
     f = r["foods"][0]
     assert f["amount"] == expected
-    assert f["nutrition"]["kcal"] == pytest.approx(1.1 * expected, abs=0.1)
+    assert f["nutrition"]["kcal"] == pytest.approx(1.5 * expected, abs=0.1)
 
 
 def test_dont_mix_weights():

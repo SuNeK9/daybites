@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 
 from ..domain.journal import UNITS, convert, recorded, require
+from ..domain.rice import NOTE, PER_100G, is_plain_rice
 from ..domain.units import key
 from .accounts import today
 
@@ -253,18 +254,18 @@ def local(form, s):
                     "nutrition": convert(p["basis"], n, u),
                 }
             )
-        if title in ("白米饭", "熟米饭", "米饭") and u == "g":
+        if not matches and is_plain_rice(title) and u == "g":
             b = {
                 "amount": 100,
                 "unit": "g",
-                "nutrition": {"kcal": 130, "carbs": 28.2, "protein": 2.7, "fat": 0.3},
+                "nutrition": PER_100G,
             }
             return save(
                 {
                     **f,
                     "weight": "cooked",
                     "name": "熟米饭",
-                    "note": "按无盐白米饭估算。",
+                    "note": NOTE,
                     "amount": n,
                     "unit": u,
                     "basis": b,

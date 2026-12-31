@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public final class MainActivity extends Activity {
-    private static final String HOST="daybites.rzhou.dpdns.org", HOME="https://"+HOST+"/";
+    private static final String HOST=Site.AUTHORITY, HOME="https://"+HOST+"/";
     private static final int CAMERA=40, GALLERY=41, MICROPHONE=42;
     private PermissionRequest micRequest;
     private boolean askingMic;

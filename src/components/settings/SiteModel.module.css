@@ -1,0 +1,34 @@
+.entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e8dba1;
+  border-radius: 16px;
+  text-align: left;
+  background: #fff9df;
+}
+.entry:hover, .entry:focus-visible { background: var(--tint); }
+.entry small {
+  display: block;
+  color: #645b3b;
+  margin-top: 4px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.current { overflow-wrap: anywhere; }
+.provider { position: relative; }
+.provider select { appearance: none; padding-right: 38px; }
+.provider::after {
+  content: "";
+  position: absolute;
+  bottom: 20px;
+  right: 17px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}

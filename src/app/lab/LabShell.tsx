@@ -22,6 +22,8 @@ import { offsetDay, type LedgerView } from "@/lib/journal";
 import { DishLibrary } from "./DishLibrary";
 import { FoodLibrary } from "@/components/settings/FoodLibrary";
 import { GoalEditor } from "./GoalEditor";
+import { SiteModel } from "@/components/settings/SiteModel";
+import type { ModelProvider } from "@/lib/site-model";
 import { Members } from "@/components/settings/Registration";
 import { Login } from "@/components/settings/Panels";
 import type { Action, Account, JournalApi } from "@/lib/contracts";
@@ -68,7 +70,8 @@ function LedgerCalendar({ api }: { api: JournalApi }) {
   </main>;
 }
 
-function AccountRefresh({ id, update }: {
+function AccountRefresh({ id, update, setProvider }: {
+  setProvider: (value: ModelProvider | null) => void;
   id: string;
   update: (quota: Account["quota"]) => void;
 }) {
@@ -85,7 +88,10 @@ function AccountRefresh({ id, update }: {
       pending = false;
       if (!alive) return;
       const valid = user?.id === id && !!user.quota;
-      if (valid) update(user.quota);
+      if (valid) {
+        update(user.quota);
+        if (user.modelProvider !== undefined) setProvider(user.modelProvider);
+      }
       if (manual || valid) {
         setState(!manual ? "idle" : valid ? "done" : "error");
         if (manual && valid) reset = setTimeout(() => setState("idle"), 1800);
@@ -101,7 +107,7 @@ function AccountRefresh({ id, update }: {
       clearInterval(timer);
       window.removeEventListener("focus", auto);
     };
-  }, [id, attempt, update]);
+  }, [id, attempt, update, setProvider]);
   return <button type="button" className="account-refresh" aria-label="刷新账户用量"
     aria-busy={state === "busy"} disabled={state === "busy"}
     onClick={() => { setState("busy"); setAttempt(n => n + 1); }}>
@@ -145,31 +151,30 @@ function Usage({ quota }: { quota: Account["quota"] }) {
     {meter && (
       <div className="token-meter">
         <small>
-          个人累计 {meter.self.total.toLocaleString("zh-CN")} Token · 维护费约 ¥{meter.self.yuan.toFixed(6)}
+          个人累计 {meter.self.total.toLocaleString("zh-CN")} Token
           <br />
-          {meter.since ? "自 " + meter.since + " 起 · " : ""}含语音转写，按各模型参考价估算
+          {meter.since ? "自 " + meter.since + " 起 · " : ""}实际费用以服务商账单为准
           {meter.self.missing > 0 && ` · ${meter.self.missing} 次未返回用量`}
         </small>
         {meter.site && meter.users && (
           <details>
             <summary>查询 Token 额度用量</summary>
             <table>
-              <thead><tr><th>用户</th><th>请求数</th><th>Token</th><th>费用（元）</th></tr></thead>
+              <thead><tr><th>用户</th><th>请求数</th><th>Token</th></tr></thead>
               <tbody>
                 {meter.users.map(user => (
                   <tr key={user.name}>
                     <th scope="row">{user.name}</th><td>{user.requests}</td>
-                    <td>{user.total.toLocaleString("zh-CN")}</td><td>{user.yuan.toFixed(6)}</td>
+                    <td>{user.total.toLocaleString("zh-CN")}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot><tr><th>全站</th><td>{meter.site.requests}</td>
-                <td>{meter.site.total.toLocaleString("zh-CN")}</td><td>{meter.site.yuan.toFixed(6)}</td>
+                <td>{meter.site.total.toLocaleString("zh-CN")}</td>
               </tr></tfoot>
             </table>
             <small>
-              {meter.users.some(user=>user.name==="test") && <>test 为独立测试用量，已计入全站合计。<br /></>}
-              请求数、Token 和费用仅统计
+              请求数和 Token 仅统计
               {meter.site.since && meter.site.since + " 起"}接口返回的用量。
               {meter.site.missing > 0 && `另有 ${meter.site.missing} 次未返回用量。`}
             </small>
@@ -183,7 +188,11 @@ function Usage({ quota }: { quota: Account["quota"] }) {
 function Settings({
   tab,
   api,
+  provider,
+  setProvider,
 }: {
+  provider?: ModelProvider | null;
+  setProvider: (value: ModelProvider | null) => void;
   api: JournalApi;
   tab: "library" | "account";
 }) {
@@ -230,7 +239,7 @@ function Settings({
       {tab === "library" ? <h1>食品库</h1> : (
         <div className="spread">
           <h1>我的</h1>
-          {account && !account.local && <AccountRefresh id={account.id} update={setQuota} />}
+          {account && !account.local && <AccountRefresh id={account.id} update={setQuota} setProvider={setProvider} />}
         </div>
       )}
       {error && <p role="alert">{error}</p>}
@@ -293,7 +302,7 @@ function Settings({
                   <small>账号名称</small>
                   <h3>{account.name}</h3>
                 </div>
-                <HelpDialog privacy />
+                <HelpDialog privacy provider={provider === undefined ? account.modelProvider : provider} />
                 {!account.local && <button type="button" className="logout-link" aria-haspopup="dialog"
                   onClick={() => { resetError(); setLogoutOpen(true); }}>退出登录</button>}
               </div>
@@ -309,8 +318,9 @@ function Settings({
                   </div>
                 </div>
               </Sheet>}
+              {account.capabilities?.members && <SiteModel changed={setProvider} />}
               {account.local ? (
-                <p>记录保存在这台 Mac，和正式账本分开。</p>
+                <p>记录保存在当前站点。</p>
               ) : (
                 <Usage quota={quota ?? account.quota} />
               )}
@@ -361,10 +371,24 @@ function SignedIn({ api }: { api: JournalApi }) {
     ) : (
       <Login error={error} busy={busy} login={initialize} />
     );
-  return <Workspace key={account.id} api={api} hosted />;
+  return <Workspace key={account.id} api={api} hosted account={account} />;
 }
-function Workspace({ hosted, api }: { hosted: boolean; api: JournalApi }) {
+function Workspace({ hosted, api, account }: { hosted: boolean; api: JournalApi; account?: Account }) {
   const [tab, setTab] = useState<Tab>("home");
+  const [provider, setProvider] = useState(account?.modelProvider);
+  useEffect(() => {
+    if (!account || tab === "account") return;
+    let active = true;
+    async function refreshProvider() {
+      const latest = await httpApi.session().catch(() => null);
+      if (active && latest?.id === account?.id) setProvider(latest?.modelProvider);
+    }
+    window.addEventListener("focus", refreshProvider);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshProvider);
+    };
+  }, [account, tab]);
   useEffect(() => {
     function sync() {
       const hash = location.hash.slice(1);
@@ -400,13 +424,13 @@ function Workspace({ hosted, api }: { hosted: boolean; api: JournalApi }) {
   return (
     <div className="lab-shell" data-tab={tab}>
       <div hidden={tab !== "home"}>
-        <Chat api={api} hosted={hosted} active={tab === "home"} />
+        <Chat api={api} hosted={hosted} active={tab === "home"} provider={provider} canConfigure={account?.capabilities?.members} />
       </div>
       {tab === "ledger" && (
         <LedgerCalendar api={api} />
       )}
       {(tab === "library" || tab === "account") && (
-        <Settings api={api} key={tab} tab={tab} />
+        <Settings api={api} key={tab} tab={tab} provider={provider} setProvider={setProvider} />
       )}
       <nav aria-label="主导航" className="lab-nav">
         {tabs.map(([key, label, Icon]) => (
