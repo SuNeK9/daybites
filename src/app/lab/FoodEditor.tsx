@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { Sheet } from "@/components/ui";
 import { fixedProducts } from "@/lib/dishes";
-import { asManual, blankFood, changeUnit, resizeFood, validServing } from "@/lib/draft-food";
+import { asManual, blankFood, changeUnit, resizeFood, setManualNote, validServing } from "@/lib/draft-food";
 import { categoryLabels, categorySchema, foodSchema, meals, trackedFields, unitSchema,
   weightLabels, weightSchema, type Food, type LedgerView, type Meal } from "@/lib/journal";
 import { foodBasis } from "@/lib/meal-assist";
@@ -27,16 +27,12 @@ export function FoodEditor({ initial, lookup, meal, view, close, apply }: Props)
   const amountStart = useRef<Food | undefined>(undefined);
   const [warning, setWarning] = useState("");
   const products = view.products ?? [];
-  const [editedNote, setEditedNote] = useState(false);
-
   function manual() {
-    const next = asManual(food);
-    return editedNote ? { ...next, note: food.note } : next;
+    return asManual(food);
   }
 
   function replace(next: Food) {
     showAmount(String(next.amount ?? ""));
-    setEditedNote(false);
     setFood({ ...next, mealHint: food.mealHint, traceId: food.traceId });
     setError("");
     setWarning("");
@@ -122,7 +118,7 @@ export function FoodEditor({ initial, lookup, meal, view, close, apply }: Props)
         </div>
         <label>做法与备注
           <textarea rows={3} maxLength={300} value={food.note} placeholder="例如，鸡腿去皮，酱料只吃了一半"
-            onChange={e => { setEditedNote(true); setFood({ ...food, note: e.target.value }); }} />
+            onChange={e => setFood(setManualNote(food, e.target.value))} />
         </label>
         <button type="submit" className="primary food-apply">{initial ? "更新草稿" : "添加到草稿"}</button>
       </form>}

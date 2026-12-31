@@ -21,6 +21,12 @@ export function asManual(food: Food): Food {
   };
 }
 
+// A user-edited note is part of the manual draft and must survive reopening
+// the editor before a later nutrition edit drops the old calculation basis.
+export function setManualNote(food: Food, note: string): Food {
+  return { ...food, source: "manual", note };
+}
+
 export function changeUnit(food: Food, unit: Food["unit"]): Food {
   if (unit === food.unit) return food;
   if (food.basis?.portion && food.amount) {

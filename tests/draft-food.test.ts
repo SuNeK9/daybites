@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asManual, blankFood, changeUnit, portionFor, resizeFood, validServing } from "../src/lib/draft-food";
+import { asManual, blankFood, changeUnit, portionFor, resizeFood, setManualNote, validServing } from "../src/lib/draft-food";
 import { emptyNutrition, type Food } from "../src/lib/journal";
 
 const nutrition = { ...emptyNutrition, kcal: 283.4, fat: 15.7 };
@@ -29,6 +29,17 @@ test("手改营养后不可复用标签、范围和旧配方，餐次和手写�
   assert.equal(resized.nutrition.kcal, 444);
   assert.equal(resized.nutrition.protein, null);
   assert.ok(!validServing({ ...edited, nutrition: { ...nutrition, sodiumMg: 100001 } }));
+});
+
+test("备注单独保存后重新改营养仍保留，清空备注也保持为空", () => {
+  const noted = setManualNote(serving, "先浸泡再烹调");
+  const edited = asManual(noted);
+  assert.equal(edited.note, "先浸泡再烹调");
+  assert.equal(edited.basis, undefined);
+  assert.equal(edited.nutrition.kcal, serving.nutrition.kcal);
+
+  const cleared = asManual(setManualNote(serving, ""));
+  assert.equal(cleared.note, "");
 });
 
 test("换单位只使用已知换算，不假设克与毫升等价", () => {
