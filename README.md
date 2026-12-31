@@ -4,7 +4,10 @@
 
 <h1 align="center">食迹 · DayBites</h1>
 
-<p align="center"><strong>拍下一整碗，记下吃掉的那半碗。</strong></p>
+<p align="center">
+  <em>Every meal leaves a trace.</em><br>
+  <strong>一日三餐，皆有迹可循。</strong>
+</p>
 
 <p align="center">
   <a href="#快速开始">自己部署</a> ·
@@ -209,7 +212,7 @@ flowchart TD
 | 你想做什么 | 从这里开始 |
 | --- | --- |
 | 描述识别错误或营养估算偏差 | [提交对话与估算案例](https://github.com/iur33/daybites/issues/new?template=example.yml)，写清输入前的草稿、已记内容和期望结果 |
-| 第一次贡献文档或代码 | 从[任务清单](ROADMAP.md#可以从这里开始)选一项，按[贡献指南](CONTRIBUTING.md)验证并提交 |
+| 第一次贡献文档或代码 | 从[开放认领的 Issue](https://github.com/iur33/daybites/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22+no%3Aassignee) 或[入门任务](ROADMAP.md#可以从这里开始)选一项，按[贡献指南](CONTRIBUTING.md)验证并提交 |
 | 了解设计或参与算法改进 | 看[架构导读](docs/ARCHITECTURE.md)和[小模型实验计划](ROADMAP.md#小模型实验计划) |
 | 反馈其他问题 | [报告故障](https://github.com/iur33/daybites/issues/new?template=bug.yml) · [提出建议](https://github.com/iur33/daybites/issues/new?template=feature.yml) · [私下报告安全问题](SECURITY.md) |
 
