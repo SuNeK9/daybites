@@ -27,9 +27,6 @@ export function FoodEditor({ initial, lookup, meal, view, close, apply }: Props)
   const amountStart = useRef<Food | undefined>(undefined);
   const [warning, setWarning] = useState("");
   const products = view.products ?? [];
-  function manual() {
-    return asManual(food);
-  }
 
   function replace(next: Food) {
     showAmount(String(next.amount ?? ""));
@@ -59,7 +56,7 @@ export function FoodEditor({ initial, lookup, meal, view, close, apply }: Props)
         <label>食物名称
           <input autoComplete="off" required maxLength={100} value={food.name}
             onChange={e => {
-              setFood({ ...(food.amount ? manual() : food), name: e.target.value });
+              setFood({ ...(food.amount ? asManual(food) : food), name: e.target.value });
               if (food.amount) setWarning("改名会保留当前营养。更换食物或做法时，请重新查库或手动改数值。");
             }} />
         </label>
@@ -97,7 +94,7 @@ export function FoodEditor({ initial, lookup, meal, view, close, apply }: Props)
           {food.unit === "g" && <label>称重方式
             <select value={food.weight} onChange={e => {
               const weight = e.target.value as Food["weight"];
-              setFood({ ...manual(), weight });
+              setFood({ ...asManual(food), weight });
               setWarning(weight === "bone_in" ? "查库时请扣除骨头，手填营养只计实际吃下的部分。" :
                 "请重新核对生熟重对应的营养，原数值仍可编辑。");
             }}>
@@ -112,7 +109,7 @@ export function FoodEditor({ initial, lookup, meal, view, close, apply }: Props)
           {trackedFields.map(({ key, label, unit }) => <label key={key}>{label} ({unit})
             <input type="number" inputMode="decimal" placeholder="—" step="any" min="0" max="100000"
               value={food.nutrition[key] ?? ""}
-              onChange={e => setFood({ ...manual(),
+              onChange={e => setFood({ ...asManual(food),
                 nutrition: { ...food.nutrition, [key]: e.target.value === "" ? null : e.target.valueAsNumber } })} />
           </label>)}
         </div>

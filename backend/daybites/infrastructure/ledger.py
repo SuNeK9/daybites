@@ -11,6 +11,9 @@ def validated_food(raw):
         clean["mealHint"] = meal(raw["mealHint"])
     if raw.get("traceId"):
         clean["traceId"] = uuid(raw["traceId"])
+    # Keep note provenance in the draft, separate from the nutrition source.
+    if raw.get("manualNote") is True:
+        clean["manualNote"] = True
     return clean
 
 

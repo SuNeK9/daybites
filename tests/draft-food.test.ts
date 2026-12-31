@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { asManual, blankFood, changeUnit, portionFor, resizeFood, setManualNote, validServing } from "../src/lib/draft-food";
-import { emptyNutrition, type Food } from "../src/lib/journal";
+import { emptyNutrition, foodSchema, type Food } from "../src/lib/journal";
 
 const nutrition = { ...emptyNutrition, kcal: 283.4, fat: 15.7 };
 const serving: Food = {
@@ -32,14 +32,20 @@ test("手改营养后不可复用标签、范围和旧配方，餐次和手写�
 });
 
 test("备注单独保存后重新改营养仍保留，清空备注也保持为空", () => {
-  const noted = setManualNote(serving, "先浸泡再烹调");
+  const noted = foodSchema.parse(setManualNote(serving, "酱汁只蘸了一点"));
+  assert.equal(noted.source, "estimate");
+  assert.deepEqual(noted.catalog, serving.catalog);
+  assert.deepEqual(noted.basis, serving.basis);
   const edited = asManual(noted);
-  assert.equal(edited.note, "先浸泡再烹调");
+  assert.equal(edited.note, "酱汁只蘸了一点");
+  assert.equal(edited.source, "manual");
+  assert.equal(edited.catalog, undefined);
   assert.equal(edited.basis, undefined);
   assert.equal(edited.nutrition.kcal, serving.nutrition.kcal);
 
-  const cleared = asManual(setManualNote(serving, ""));
+  const cleared = asManual(setManualNote(noted, ""));
   assert.equal(cleared.note, "");
+  assert.equal(asManual({ ...serving, note: "可食部分每 100 g 约 184 千卡" }).note, "");
 });
 
 test("换单位只使用已知换算，不假设克与毫升等价", () => {

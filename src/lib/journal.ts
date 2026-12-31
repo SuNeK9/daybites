@@ -116,6 +116,7 @@ export const foodSchema = z.object({
   source: sourceSchema,
   explicitAmount: z.boolean(),
   note: z.string().trim().max(300),
+  manualNote: z.literal(true).optional(),
   basis: basisSchema.optional(),
   research: researchSchema.optional(),
   fromLibrary: z.boolean().optional(),

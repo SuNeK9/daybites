@@ -169,44 +169,58 @@ test("手动草稿 · 自填营养、复制、移除、撤销、改餐次和改�
   expect(saved[0].note).toBe("汤喝一半");
 });
 
-test("备注跨两次打开编辑器保留 · 取消和更新都不动账本", async ({ page }) => {
+test("查库草稿 · 备注跨两次打开编辑器保留，取消和更新都不动账本", async ({ page }) => {
   await begin(page, 18, 390);
+  const edit = by(page, "编辑烤鸡腿（带皮）");
+  const note = dialog(page).getByLabel("做法与备注");
+  const kcal = dialog(page).getByLabel("热量 (kcal)");
+  const protein = dialog(page).getByLabel("蛋白质 (g)");
+  const text = "酱汁只蘸了一点";
+  async function updateAndReload() {
+    await by(page, "更新草稿").click();
+    await expect(confirm(page)).toBeEnabled();
+    await page.reload();
+    await expect(confirm(page)).toBeEnabled();
+    expect(await entries(page)).toEqual([]);
+  }
+
   await by(page, "查热量 · 手动记").click();
-  await by(page, "手动填写").click();
-  await dialog(page).getByLabel("食物名称").fill("测试燕麦");
-  await dialog(page).getByLabel("热量 (kcal)").fill("280");
-  await dialog(page).getByLabel("份量").fill("100");
-  await dialog(page).getByLabel("做法与备注").fill("先浸泡再烹调");
+  await by(page, "烤鸡腿").click();
+  await dialog(page).locator(".food-hit").filter({ hasText: "烤鸡腿（带皮）" }).click();
+  await expect(dialog(page).getByLabel("食物总重 (g)")).toHaveValue("100");
+  await by(page, "使用这份营养").click();
   await by(page, "添加到草稿").click();
   await expect(confirm(page)).toBeEnabled();
+  await edit.click();
+  await note.fill(text);
+  await updateAndReload();
+  await expect(ticket(page).locator(".basis summary")).toHaveText("食物库");
 
-  await by(page, "编辑测试燕麦").click();
-  await expect(dialog(page).getByLabel("做法与备注")).toHaveValue("先浸泡再烹调");
+  await edit.click();
+  await expect(note).toHaveValue(text);
+  await expect(kcal).toHaveValue("184");
+  await protein.fill("12");
+  await expect(note).toHaveValue(text);
   await dialog(page).getByRole("button", { name: "关闭" }).click();
   expect(await entries(page)).toEqual([]);
 
-  await by(page, "编辑测试燕麦").click();
-  await dialog(page).getByLabel("热量 (kcal)").fill("300");
-  await by(page, "更新草稿").click();
-  await expect(ticket(page)).toContainText("300 kcal");
-  await expect(confirm(page)).toBeEnabled();
-  expect(await entries(page)).toEqual([]);
-  await page.reload();
-  await expect(confirm(page)).toBeEnabled();
-  await ticket(page).locator(".basis summary").click();
-  await expect(ticket(page)).toContainText("先浸泡再烹调");
+  await edit.click();
+  await expect(protein).not.toHaveValue("12");
+  await kcal.fill("200");
+  await expect(note).toHaveValue(text);
+  await updateAndReload();
+  await expect(ticket(page).locator(".basis summary")).toHaveText("手动输入");
 
-  await by(page, "编辑测试燕麦").click();
-  await dialog(page).getByLabel("蛋白质 (g)").fill("12");
-  await dialog(page).getByLabel("做法与备注").fill("");
-  await by(page, "更新草稿").click();
-  await expect(confirm(page)).toBeEnabled();
-  expect(await entries(page)).toEqual([]);
-  await page.reload();
-  await expect(confirm(page)).toBeEnabled();
-  await by(page, "编辑测试燕麦").click();
-  await expect(dialog(page).getByLabel("做法与备注")).toHaveValue("");
-  expect(await entries(page)).toEqual([]);
+  await edit.click();
+  await expect(kcal).toHaveValue("200");
+  await expect(note).toHaveValue(text);
+  await protein.fill("12");
+  await note.fill("");
+  await updateAndReload();
+  await edit.click();
+  await expect(note).toHaveValue("");
+  await expect(kcal).toHaveValue("200");
+  await expect(protein).toHaveValue("12");
   await dialog(page).getByRole("button", { name: "关闭" }).click();
   await by(page, "放弃草稿").click();
 });

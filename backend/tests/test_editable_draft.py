@@ -46,6 +46,20 @@ def test_origin_survives_manual_chat_and_reset(writable):
     assert display(propose(c, draft(item("新餐")))).get("originalDraft") is None
 
 
+def test_catalog_note_survives_draft_sync_without_changing_the_source(writable):
+    c, *_ = writable
+    chicken = Portion(code="us:172380", gross=100).food(catalog().items)
+    start = propose(c, draft(chicken))
+    noted = {**chicken, "note": "酱汁只蘸了一点", "manualNote": True}
+    current = propose(c, draft(noted, parent=start))
+    restored = display(c.get(path(current)).raise_for_status().json())["foods"][0]
+    assert restored["manualNote"] is True
+    assert restored["note"] == noted["note"]
+    assert restored["source"] == "estimate"
+    assert restored["catalog"] == chicken["catalog"]
+    assert not c.get(LEDGER).json()["entries"]
+
+
 def test_bound_snapshot_wins_over_stale_model_estimates(writable):
     c, _, _, queue, flags, _ = writable
     flags["v2_policy_version"] = POLICY

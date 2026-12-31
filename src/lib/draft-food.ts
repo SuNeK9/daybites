@@ -17,14 +17,13 @@ export function asManual(food: Food): Food {
   return {
     ...blankFood(food.name), unit: food.unit, amount: food.amount, weight: food.weight,
     category: food.category, mealHint: food.mealHint, traceId: food.traceId,
-    nutrition: food.nutrition, note: food.source === "manual" ? food.note : "",
+    nutrition: food.nutrition, note: food.source === "manual" || food.manualNote ? food.note : "",
   };
 }
 
-// A user-edited note is part of the manual draft and must survive reopening
-// the editor before a later nutrition edit drops the old calculation basis.
+// The nutrition source stays unchanged until a number is edited.
 export function setManualNote(food: Food, note: string): Food {
-  return { ...food, source: "manual", note };
+  return { ...food, note, manualNote: true };
 }
 
 export function changeUnit(food: Food, unit: Food["unit"]): Food {
