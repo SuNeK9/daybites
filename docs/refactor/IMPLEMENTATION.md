@@ -1,6 +1,6 @@
 # 食迹 2.0 · 从一条消息读懂实际代码
 
-[可悬停的架构图](architecture.html) · [工具权限与多轮接续](ROUTING.md)
+[共创者架构指南](../ARCHITECTURE.md) · [可悬停的架构图](architecture.html) · [工具权限与多轮接续](ROUTING.md)
 
 **2026-12-29 更新**　食迹仍由 Next.js 提供页面和同源代理，FastAPI 运行一个 Python 服务，SQLite 保存账本和任务。服务内部按职责拆开，属于模块化单体。V2 通用内核与食迹规则分开导入和验证。内核不要求安装食迹，旧客户端也能继续访问现有接口。本地 V2 示例为所有账号启用新版协议，新任务由支持新版协议的客户端发起。
 
@@ -40,7 +40,7 @@
 
 | 接口 | 要带的关键信息 | 结果 |
 |---|---|---|
-| `POST /api/v2/turns` | 表单 `clientTurnId`、`windowDay`、`day`、`kind`、文字或新图。续接还带 `taskId` 和 `expectedVersion` | `query` 是独立只读任务。主页通过 `meal` 承载对话，咨询带 `consult=1`。`Prefer: respond-async` 可先返回 202 |
+| `POST /api/v2/turns` | 表单 `clientTurnId`、`windowDay`、`day`、`kind`、文字或新图。续接还带 `taskId` 和 `expectedVersion` | `query` 是独立只读任务。主页通过 `meal` 承载对话，路由开启后网页用 `consultHint` 提示咨询倾向，显式 `consult=1` 强制只读。`Prefer: respond-async` 可先返回 202 |
 | `GET /api/v2/turns/{clientTurnId}` | 发送前分配的唯一编号 | 上传后断线，先查受理结果。相同编号不同请求会冲突 |
 | `GET /api/v2/tasks?day=…` · `GET /api/v2/tasks/{id}?after=…` | 对话日期或任务编号。`after` 传已接收序号 | 找当前焦点和其他待办，或获取状态与新增事件。浏览器使用轮询 |
 | `POST /api/v2/proposals` | 草稿或修改意图二选一。修订时带父任务版本 | 服务端试算并颁发提案，缺信息时返回问题 |

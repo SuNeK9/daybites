@@ -1,0 +1,52 @@
+name: 对话与估算案例
+description: 工具没选对、追问丢失、食物拆分或营养计算不符合预期。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请用**重新编写的虚构案例**，不要粘贴真实对话、照片、反馈导出、个人资料、登录码或密钥。
+        涉及其他账号的数据或未授权访问时，请改用[私密报告](https://github.com/iur33/daybites/security/advisories/new)。
+  - type: input
+    id: environment
+    attributes:
+      label: 环境与版本
+      description: 可填写官网或自建、网页或 Android、版本、是否开启识别，勿填写密钥或地址。
+  - type: textarea
+    id: before
+    attributes:
+      label: 输入之前的状态
+      description: 分别说明已记内容、未保存草稿、待回答的问题。没有时写“空”即可。
+      placeholder: 午餐已有两份米饭，100 克和 150 克。无草稿。
+    validations:
+      required: true
+  - type: textarea
+    id: turns
+    attributes:
+      label: 按顺序写出输入和操作
+      description: 可按轮次分行。补记请说明相对日期。涉及确认或取消时标明在哪一步。
+      placeholder: |
+        1. 午餐米饭应该是 80 克
+        2. 今天吃了多少？
+        3. 后面那份
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果和不能改变的内容
+      placeholder: 只预览把第二份从 150 克调到 80 克。确认前账本不变。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 第一次偏离预期的地方
+      description: 请描述实际出现的回答或卡片，以及最后的账本状态。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 份量与计算依据（可选）
+      description: 如涉及营养换算，可注明生熟、净重、每份或每百克、可食部分、计算过程及公开来源。

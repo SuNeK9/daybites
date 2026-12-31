@@ -1,0 +1,27 @@
+name: 功能建议
+description: 从一个具体使用场景出发，提出能验证的改善。
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前可查看[路线图](https://github.com/iur33/daybites/blob/main/ROADMAP.md)。公开内容只用虚构资料。
+  - type: textarea
+    id: need
+    attributes:
+      label: 想完成什么，现在哪里不方便？
+      description: 描述一次实际操作，说明影响的用户和当前替代办法。
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 希望怎样操作？
+      description: 用一个能够验收的例子说明结果，以及哪些现有行为应该保留。
+    validations:
+      required: true
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: 适用范围与代价（可选）
+      description: 是否影响自建站、离线使用、隐私、调用费用或已有账本？

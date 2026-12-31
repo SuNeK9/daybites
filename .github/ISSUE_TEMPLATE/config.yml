@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 私下报告安全问题
+    url: https://github.com/iur33/daybites/security/advisories/new
+    about: 账号越权、凭据暴露或数据泄露请走私密通道。
+  - name: 申请使用食迹官方版
+    url: https://daybites.rzhou.dpdns.org/?apply=1
+    about: 官方站的账号申请在站内处理，请勿公开登录码。

@@ -11,8 +11,10 @@
   <a href="docs/NUTRITION.md">草稿和热量查询</a> ·
   <a href="#3-配置我的模型">配置模型</a> ·
   <a href="https://daybites.rzhou.dpdns.org/?apply=1">申请使用官方版</a> ·
+  <a href="android/README.md">Android</a><br>
   <a href="#一条消息如何变成账本记录">系统架构</a> ·
-  <a href="android/README.md">Android</a> ·
+  <a href="#参与共创">参与共创</a> ·
+  <a href="ROADMAP.md#可以从这里开始">入门任务</a> ·
   <a href="LICENSE">MIT</a>
 </p>
 
@@ -200,7 +202,7 @@ flowchart TD
 | 模型可以调用哪些工具？ | [路由策略](backend/daybites/agent/routing.py) 区分查询、改账预览和新增草稿。[工具循环](backend/daybites/agent/tool_loop.py) 处理调用和重试，提交由用户确认。 |
 | 确认后断网，重试会重复记账吗？ | [任务内核](backend/agent_core/runtime.py) 管理提案版本与回执。同一确认请求重试时可查回已有结果。 |
 
-[交互架构图](docs/refactor/architecture.html) 可下载后用浏览器离线打开。想跟踪一次改账的完整过程，参阅 [V2 源码导读](docs/refactor/IMPLEMENTATION.md)。
+[交互架构图](docs/refactor/architecture.html) 可下载后用浏览器离线打开。想跟踪一次改账的完整过程，可以从[两份米饭的例子](docs/ARCHITECTURE.md#一条消息怎样变成一笔账)读到 [V2 接口](docs/refactor/IMPLEMENTATION.md)。
 
 ## 数据与隐私
 
@@ -208,9 +210,22 @@ flowchart TD
 - “反馈今日对话”会提交当前页面当天已同步的全部问答、照片解析文字和当时的餐食明细，供本站维护者排查。反馈不含原图或未发送的文字。只反馈个别问题时可用“我的 → 意见反馈”。
 - “我的 → 记餐样本共享”默认关闭。单独同意后，本站新建并确认的记餐可用于内部评测和训练，可能包括原图、原话、修正和最终营养标签。公开仓库不提供线上账本、反馈或共享样本。
 
+## 参与共创
+
+“能不能把午餐米饭调到 80 克？”和“如果调到 80 克呢？”只差几个字，前一句可能需要预览更正，后一句只想试算。你可以从这样一对说法开始，帮食迹区分不同意图。用虚构数据即可，无需官方账号或付费模型。
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
+| 描述识别错误或营养估算偏差 | [提交对话与估算案例](https://github.com/iur33/daybites/issues/new?template=example.yml)，写清输入前的草稿、已记内容和期望结果 |
+| 第一次贡献文档或代码 | 从[任务清单](ROADMAP.md#可以从这里开始)选一项，按[贡献指南](CONTRIBUTING.md)验证并提交 |
+| 了解设计或参与算法改进 | 看[架构导读](docs/ARCHITECTURE.md)和[小模型实验计划](ROADMAP.md#小模型实验计划) |
+| 反馈其他问题 | [报告故障](https://github.com/iur33/daybites/issues/new?template=bug.yml) · [提出建议](https://github.com/iur33/daybites/issues/new?template=feature.yml) · [私下报告安全问题](SECURITY.md) |
+
+请勿公开真实照片、饮食记录、聊天导出、登录码或密钥。
+
 ## 开发与验证
 
-[后端与离线回放](backend/README.md) · [任务协议](contracts/runtime-v1.json) · [贡献指南](CONTRIBUTING.md) · [安全问题](SECURITY.md)
+[后端与离线回放](backend/README.md) · [任务协议](contracts/runtime-v1.json) · [自动检查结果](https://github.com/iur33/daybites/actions/workflows/verify.yml)
 
 在仓库根目录执行以下命令。测试使用合成数据与模拟响应，无需生产凭据。
 

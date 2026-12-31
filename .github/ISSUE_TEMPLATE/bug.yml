@@ -1,0 +1,40 @@
+name: 报告故障
+description: 页面、登录、安装、接口或保存流程出现异常。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这是公开页面。请使用虚构资料复现，勿上传真实账本、照片、聊天、请求头、配置文件、登录码或密钥。
+        [私下报告安全问题](https://github.com/iur33/daybites/security/advisories/new) · [对话和估算问题请用专门表单](https://github.com/iur33/daybites/issues/new?template=example.yml)
+  - type: dropdown
+    id: site
+    attributes:
+      label: 使用环境
+      options:
+        - 自建站
+        - 官方站
+        - 正在安装或开发
+        - 不确定
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 系统、客户端与版本
+      description: 知道提交编号时也请注明。无需提供域名、账号或服务器地址。
+      placeholder: 例如 Android 版，或 Windows 上的 Edge
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      placeholder: 从哪个页面开始，依次点了什么，在哪一步出错？
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果与实际结果
+      description: 涉及写账时，请说明是否确认、是否刷新过及是否产生重复记录。
+    validations:
+      required: true
